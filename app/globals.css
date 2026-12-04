@@ -1,0 +1,39 @@
+@import "tailwindcss";
+
+/* Light-only on purpose: the demo runs on projectors. */
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --color-canvas: #f6f5f2;
+  --color-ink: #1c1b19;
+  --color-muted: #6b6862;
+  --color-line: #e4e1da;
+  --color-issuer: #3d4fd6;
+  --color-bank: #0f7a5a;
+  --color-holder: #c2620c;
+  --color-sethu: #4a4f5c;
+}
+
+html {
+  color-scheme: light;
+}
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+}
+
+@keyframes flash-in {
+  from {
+    background-color: #fff6d6;
+  }
+}
+.flash-in {
+  animation: flash-in 1.6s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .flash-in {
+    animation: none;
+  }
+}
