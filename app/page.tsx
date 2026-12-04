@@ -60,7 +60,7 @@ export default function Home() {
       <section className="rounded-xl border border-line bg-white">
         <div className="border-b border-line px-5 py-4">
           <h2 className="font-semibold">Demo script</h2>
-          <p className="text-[13px] text-muted">Each person logs in with their own account (passwords in demo-logins.local.md on the presenter's laptop). Screens update live.</p>
+          <p className="text-[13px] text-muted">Each person logs in with their own account (passwords in demo-logins.local.md on the presenter&apos;s laptop). Screens update live.</p>
         </div>
         <ol className="divide-y divide-line">
           {STEPS.map(([who, what, href], i) => (
