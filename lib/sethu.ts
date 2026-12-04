@@ -204,6 +204,22 @@ export async function present(input: PresentInput, credential: string) {
   return call<{ presentation: string; format: string }>("POST", "/v1/presentations", input);
 }
 
+// Registers a new person's DID (Sethu holds the key). Counts against the team's DID quota.
+export async function createDid(label: string, subject_type: "Human" | "Organization", role: "holder" | "issuer", mockDid: string): Promise<string> {
+  guardDown();
+  if (MOCK) return mockDid;
+  return (await call<{ did: string }>("POST", "/v1/dids", { subject_type, role, label })).did;
+}
+
+// Raw passthrough of Sethu's public documents, so the browser can check them itself.
+export async function sethuRaw(pathname: string, auth: boolean): Promise<{ status: number; body: string; type: string; url: string }> {
+  guardDown();
+  const url = API + pathname;
+  const res = await fetch(url, { headers: auth ? { Authorization: `Bearer ${KEY}` } : {}, signal: AbortSignal.timeout(15000), cache: "no-store" });
+  return { status: res.status, body: await res.text(), type: res.headers.get("content-type") ?? "text/plain", url };
+}
+export const SETHU_API = API;
+
 // ---------- assets: on-chain custody of a disputed item ----------
 export type Asset = {
   asset_id: string;

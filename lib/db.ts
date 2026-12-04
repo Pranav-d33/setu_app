@@ -44,28 +44,51 @@ export type CaseRecord = {
   public_view?: { version: number; result: VerifyResult; disclosed: string[] };
 };
 
+export type EvidenceStatus = "filed" | "admitted" | "rejected" | "redaction_ordered" | "correction_ordered" | "superseded";
+
+// A presentation made to one audience under the disclosure policy.
+export type Presented = { audience: string; to: string; nonce: string; aud: string; disclosed: string[]; presentation: string; at: string; verify?: VerifyResult };
+
 export type EvidenceRecord = {
   id: string;
+  evidence_id: string; // vault ID
   case_id: string;
-  description: string;
+  type: string;
+  title: string;
+  version: number;
+  supersedes?: string; // previous credential_id
   issuer: string; // agency key that signed it
   holder: string; // identity key holding the credential
-  filedby?: string; // identity key, absent when anonymous
-  anonymous: boolean; // filedby withheld from the court
-  file: { name: string; cid: string; uri: string; sha256: string; size: number; mock: boolean };
+  filedby?: string;
+  anonymous: boolean;
+  minor: boolean;
+  claims: Record<string, unknown>; // everything signed (server-side only)
+  credential_id: string;
+  credential: string; // full SD-JWT incl. all disclosures (never sent to other audiences)
+  custody_asset?: string;
+  presentations: Presented[];
+  status: EvidenceStatus;
+  rulings: { ruling_id: string; decision: string; court: string; at: string }[];
+  filed_at: string;
+};
+
+export type RulingRecord = {
+  ruling_id: string;
+  case_id: string;
+  court: string; // key
+  decisions: { evidence_id: string; decision: string }[];
+  order_text: string;
+  order_hash: string;
   credential_id: string;
   credential: string;
-  presented: { to: string; nonce: string; audience: string; disclosed: string[]; presentation: string };
-  verify?: VerifyResult;
-  rehash?: { match: boolean; at: string; got: string };
-  status: "admissible" | "inadmissible";
-  ruled_by?: string;
-  filed_at: string;
+  issued_at: string;
 };
 
 export const getCases = () => readJson<CaseRecord[]>("cases", []);
 export const saveCases = (c: CaseRecord[]) => writeJson("cases", c);
 export const getEvidence = () => readJson<EvidenceRecord[]>("evidence", []);
+export const getRulings = () => readJson<RulingRecord[]>("rulings", []);
+export const saveRulings = (r: RulingRecord[]) => writeJson("rulings", r);
 export const saveEvidence = (e: EvidenceRecord[]) => writeJson("evidence", e);
 
 // ---------- network activity feed ----------

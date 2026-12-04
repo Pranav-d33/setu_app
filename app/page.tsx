@@ -9,18 +9,18 @@ const PARTIES = [
 
 // [who logs in, what they do, where]
 const STEPS: [string, string, string][] = [
-  ["Sethu", "Reset demo. Show the registry: 4 issuers approved across 2 schemas.", "/sethu"],
-  ["Agency · police", "Create case PRM-001: Davy Jones v Capt Jack Sparrow over the Black Pearl. The Pearl goes on chain in Local Court custody.", "/cases/new"],
-  ["People · davy", "Enter evidence: a “bill of sale”, filed under his name.", "/evidence/new"],
-  ["Agency · cbi", "Enter evidence: forensic report on the bill of sale, signed by the CBI, a second issuer on the same case.", "/evidence/new"],
-  ["People · sparrow", "Wallet: “You have been named as defendant”.", "/wallet"],
-  ["Court · localcourt", "Open PRM-001 → Refer to High Court. v2 is signed by the Local Court, v1 revoked; custody moves on chain.", "/judge"],
-  ["Court · highcourt", "View evidence → Demo: alter the stored file → Verify + re-hash: file altered. Rule inadmissible → revoked, red for everyone.", "/evidence"],
-  ["Anonymous", "No login. Will Turner submits a sketch proving the Pearl is Sparrow's (optionally keeping a wallet copy). Filed by: hidden.", "/anonymous"],
-  ["Court · highcourt", "Verify the anonymous evidence: green, filer never revealed. Attack: replay at the Local Court → holder_binding fails.", "/evidence"],
-  ["Court · highcourt", "Give judgment for the defendant with the judgment PDF. v3 signed by the High Court; the Pearl is released to Sparrow on chain.", "/judge"],
-  ["Public", "Log out → Cases → Verify public record: judgment shown, parties hidden by selective disclosure.", "/cases"],
-  ["Sethu", "Walk the feed: every signature, revocation and presentation, by four different issuers, with checks.", "/sethu"],
+  ["Sethu", "Reset demo. The registry shows 4 issuers across 3 schemas, each approval live from Sethu.", "/sethu"],
+  ["Agency · police", "Create case PRM-001: Davy Jones v Capt Jack Sparrow. The Black Pearl goes on chain in Local Court custody. Sparrow's wallet is notified.", "/cases/new"],
+  ["People · davy", "Enter evidence: a document (bill of sale). It is deposited in the vault, hashed, signed by the police and presented to the court.", "/evidence/new"],
+  ["Agency · cbi", "Enter evidence: a photo of the hull carving with a 14-year-old deckhand in it. Same case, second issuer. Disclosure policy: the court learns only “minor involved”.", "/evidence/new"],
+  ["People · sparrow", "Open the case: the same evidence, but the opposing-party view. No location, no filer, no names. Audit on Sethu: hidden claims are only digests.", "/cases"],
+  ["Court · localcourt", "One order on the set: admit the photo with redaction, reject the bill of sale (revoked), send the statement back for correction. Signed as a Ruling credential.", "/judge"],
+  ["Agency · cbi", "Re-file the corrected statement: v2 supersedes v1 and revokes it.", "/evidence"],
+  ["Court · localcourt", "Refer to the High Court. Case v2 is signed by the court, v1 revoked; every evidence item's custody moves on chain.", "/judge"],
+  ["Anonymous", "Will Turner files a sketch with no login. Nobody, not even the court, sees who filed it.", "/anonymous"],
+  ["Court · highcourt", "Demo: alter the vault copy → Audit: file integrity fails. Replay a proof at the Local Court: holder_binding fails.", "/evidence"],
+  ["Court · highcourt", "Give judgment for the defendant. The Pearl is released to Sparrow on chain.", "/judge"],
+  ["Anyone", "On any credential press “Audit in my browser”: signature against the DID document, every disclosure digest, status-list bits, schema hash, accreditation, file hash and custody, each with its Sethu source URL.", "/cases"],
 ];
 
 export default function Home() {
@@ -60,7 +60,7 @@ export default function Home() {
       <section className="rounded-xl border border-line bg-white">
         <div className="border-b border-line px-5 py-4">
           <h2 className="font-semibold">Demo script</h2>
-          <p className="text-[13px] text-muted">Log in as each role in turn (user names in bold; one shared demo password). Screens update live.</p>
+          <p className="text-[13px] text-muted">Each person logs in with their own account (passwords in demo-logins.local.md on the presenter's laptop). Screens update live.</p>
         </div>
         <ol className="divide-y divide-line">
           {STEPS.map(([who, what, href], i) => (

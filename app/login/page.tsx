@@ -38,7 +38,7 @@ export default function LoginPage() {
         <form onSubmit={submit} className="space-y-5 p-6">
           <div>
             <h1 className="text-[22px] font-semibold">Log in to Praman</h1>
-            <p className="mt-1 text-[13px] text-muted">Demo login with seeded accounts. Not real authentication.</p>
+            <p className="mt-1 text-[13px] text-muted">Each person has their own account and password (see demo-logins.local.md on the presenter&apos;s laptop). Demo authentication, not for production.</p>
           </div>
           <fieldset>
             <legend className="mb-2 text-[13px] font-medium">I am</legend>
@@ -72,7 +72,7 @@ export default function LoginPage() {
               </button>
             ))}
           </div>
-          <Field label="Password" hint="Every demo account uses the DEMO_PASSWORD from .env.local">
+          <Field label="Password">
             <input className={inputCls} type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
           </Field>
           <Toast toast={err ? { tone: "error", text: err } : null} onClose={() => setErr(null)} />

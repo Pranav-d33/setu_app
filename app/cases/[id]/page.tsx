@@ -3,6 +3,8 @@
 import { useParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { EvidenceList, type Evidence } from "../../_ui/evidence";
+import { AuditPanel } from "../../_ui/audit";
+import type { Me } from "../../_ui/kit";
 import { api, Button, Card, CardHeader, CheckChips, Field, fmtTime, inputCls, NeedRole, Pill, RoleHeader, ROLE_COLOR, STATUS_LABEL, Toast, upload, useAction, useMe, usePoll } from "../../_ui/kit";
 
 type Version = {
@@ -108,14 +110,19 @@ function CaseView() {
                       <CheckChips checks={v.verify.checks} />
                     </div>
                   )}
+                  <div className="mt-2">
+                    <AuditPanel url={`/api/audit?kind=case&id=${c.case_id}&version=${v.version}`} label={`Audit v${v.version} (signed by ${v.issuer_label})`} />
+                  </div>
                 </li>
               ))}
             </ol>
           </Card>
 
+          <Rulings caseId={c.case_id} me={me ?? null} evidence={ev.data?.evidence ?? []} canRule={me?.kind === "court" && me.key === hearing && !judged} onChange={refreshAll} />
+
           <Card>
-            <CardHeader title="Evidence" sub={me?.kind === "people" ? "Courts and agencies review evidence; parties see their own filings in their wallet" : "As presented to the court. Anonymous filers are never revealed, even to the court."} />
-            {me && me.kind !== "people" ? <EvidenceList items={ev.data?.evidence ?? []} me={me} hearing={hearing} closed={judged} onChange={refreshAll} /> : <p className="px-5 py-6 text-center text-[13px] text-muted">{(cur.claims.evidence as string[])?.length ?? 0} item(s) on the current Case credential.</p>}
+            <CardHeader title="Evidence" sub="Each viewer receives a different selective-disclosure presentation of the same signed evidence. Open “Disclosure policy” to see who gets what, and “Audit on Sethu” to check it yourself." />
+            <EvidenceList items={ev.data?.evidence ?? []} me={me ?? null} onChange={refreshAll} />
           </Card>
         </div>
 
@@ -227,6 +234,87 @@ function CourtPanel({ caseId, meKey, hearing, plaintiff, defendant, run, busy, r
           </Button>
         </form>
       </div>
+    </Card>
+  );
+}
+
+type Ruling = { ruling_id: string; court_label: string; decisions: { evidence_id: string; decision: string }[]; order_text: string; order_hash: string; credential_id: string; issued_at: string };
+const DECISION_LABEL: Record<string, string> = { admitted: "Admit", rejected: "Reject (revoke)", redaction_ordered: "Admit with redaction", correction_ordered: "Send back for correction" };
+
+// A court order covers a set of evidence with one decision per item, signed as one credential.
+function Rulings({ caseId, me, evidence, canRule, onChange }: { caseId: string; me: Me; evidence: Evidence[]; canRule: boolean; onChange: () => void }) {
+  const { data, refresh } = usePoll<{ rulings?: Ruling[] }>(`/api/cases/${caseId}/rulings`, 4000);
+  const { busy, toast, setToast, run } = useAction();
+  const live = evidence.filter((e) => e.status !== "superseded" && e.status !== "rejected");
+  const [pick, setPick] = useState<Record<string, string>>({});
+  const [text, setText] = useState("");
+  const chosen = Object.entries(pick).filter(([, d]) => d);
+  if (!me) return null;
+  return (
+    <Card>
+      <CardHeader title="Court orders on evidence" sub="Each order is its own credential signed by the court, listing a decision per item" />
+      <Toast toast={toast} onClose={() => setToast(null)} />
+      {data?.rulings?.length ? (
+        <ul className="divide-y divide-line">
+          {data.rulings.map((r) => (
+            <li key={r.ruling_id} className="space-y-2 px-5 py-4">
+              <p className="font-semibold">
+                {r.ruling_id} <span className="font-normal text-muted">· {r.court_label} · {fmtTime(r.issued_at)}</span>
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {r.decisions.map((d) => (
+                  <span key={d.evidence_id} className="rounded-full bg-rose-50 px-2.5 py-0.5 text-[12px] text-rose-900 ring-1 ring-rose-200">
+                    {d.evidence_id}: {d.decision.replace("_", " ")}
+                  </span>
+                ))}
+              </div>
+              <p className="text-[13px] text-muted">“{r.order_text}”</p>
+              <AuditPanel url={`/api/audit?kind=ruling&id=${r.ruling_id}`} label={`Audit ${r.ruling_id}`} />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="px-5 py-4 text-[13px] text-muted">No orders yet.</p>
+      )}
+      {canRule && live.length > 0 && (
+        <form
+          className="space-y-3 border-t border-line p-5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            run("rule", () => api(`/api/cases/${caseId}/rulings`, { decisions: chosen.map(([evidence_id, decision]) => ({ evidence_id, decision })), order_text: text }), "Order signed and applied.").then(() => {
+              setPick({});
+              setText("");
+              refresh();
+              onChange();
+            });
+          }}
+        >
+          <p className="font-medium">Make an order</p>
+          <ul className="space-y-1.5">
+            {live.map((e) => (
+              <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line px-3 py-2 text-[13px]">
+                <span>
+                  <span className="font-mono text-[11.5px] text-muted">{e.evidence_id}</span> {e.title}
+                </span>
+                <select className={`${inputCls} py-1 text-[13px]`} value={pick[e.evidence_id] ?? ""} onChange={(x) => setPick({ ...pick, [e.evidence_id]: x.target.value })}>
+                  <option value="">No decision</option>
+                  {Object.entries(DECISION_LABEL).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
+                </select>
+              </li>
+            ))}
+          </ul>
+          <Field label="Order (reasons)" hint="Hashed into the order credential">
+            <textarea className={`${inputCls} h-20`} value={text} onChange={(x) => setText(x.target.value)} placeholder="Having examined the evidence…" />
+          </Field>
+          <Button variant="primary" color={ROLE_COLOR.court} disabled={!chosen.length || !text.trim()} loading={busy === "rule"}>
+            Sign order on {chosen.length} item(s)
+          </Button>
+        </form>
+      )}
     </Card>
   );
 }

@@ -50,3 +50,6 @@ next-env.d.ts
 # local demo state
 /data
 /reports
+
+# per-user demo passwords (generated)
+demo-logins.local.md

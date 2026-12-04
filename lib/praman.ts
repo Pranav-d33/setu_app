@@ -2,10 +2,16 @@
 // the Local Court and the High Court re-issue it as it moves, and the judgment closes it.
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { assetHistory, checksOf, createAsset, issue, present, setStatus, transferAsset, verify } from "./sethu";
-import { byKey, labelOf, SCHEMAS, type IdKey } from "./identities";
+import { promises as fs } from "node:fs";
+import path from "node:path";
+import { assetHistory, checksOf, createAsset, createDid, issue, present, setStatus, transferAsset, verify } from "./sethu";
+import { byKey, byUsername, labelOf, newMockDid, SCHEMAS, type Identity } from "./identities";
+import { addUser } from "./auth";
+import { AUDIENCES, AUDIENCE_LABEL, decide, disclosedFor, type Audience, type PolicyInput } from "./policy";
+import { canonical, checkCustody, custody as vaultCustody, deposit, getRecord, metadataHashOf, TYPE_FIELDS, type EvidenceType } from "./vault";
+import { DECISIONS, EVIDENCE_TYPES } from "./schemas.mjs";
 import { cidOf, readFile, sha256Hex, storeFile } from "./files";
-import { getCases, getEvidence, logEvent, saveCases, saveEvidence, writeJson, type CaseRecord, type CaseVersion, type EvidenceRecord, type VerifyResult } from "./db";
+import { getCases, getEvidence, getRulings, logEvent, readJson, saveCases, saveEvidence, saveRulings, writeJson, type CaseRecord, type CaseVersion, type EvidenceRecord, type Presented, type VerifyResult } from "./db";
 
 export class FlowError extends Error {
   constructor(message: string, public status = 400) {
@@ -97,7 +103,7 @@ async function advance(courtKey: string, caseId: string, changes: Record<string,
   const hearing = courtKeyOf(String(cur.claims.court));
   if (hearing !== courtKey) throw new FlowError(`Only the ${cur.claims.court} can act on this case now`, 403);
 
-  const evidence = (await getEvidence()).filter((e) => e.case_id === caseId && e.status === "admissible").map((e) => e.credential_id);
+  const evidence = (await getEvidence()).filter((e) => e.case_id === caseId && ["filed", "admitted", "redaction_ordered"].includes(e.status)).map((e) => e.credential_id);
   const claims = { ...cur.claims, ...changes, evidence, version: cur.version + 1 };
   const next = await issueVersion(c, courtKey, claims, note);
   for (const copy of cur.copies) await setStatus(copy.credential_id, "revoke");
@@ -114,6 +120,15 @@ export async function setCaseStatus(courtKey: string, caseId: string, status: st
   if (status === "to_high_court") {
     const { c } = await advance(courtKey, caseId, { status: "to_high_court", court: "High Court", is_with_higher_court: true }, "Referred to the High Court");
     if (c.asset) await moveAsset(c, "localCourt", "highCourt", courtKey, "custody passed to the High Court");
+    // Every live evidence item's on-chain custody follows the case to the High Court.
+    const all = await getEvidence();
+    for (const e of all.filter((x) => x.case_id === caseId && x.custody_asset && x.status !== "superseded")) {
+      await transferAsset(e.custody_asset!, did("highCourt"), did("localCourt"));
+      await vaultCustody(e.evidence_id, "transferred", "High Court", "Case referred; custody moved on chain");
+      e.presentations.push(await presentTo(e, "court", "highCourt"));
+    }
+    await saveEvidence(all);
+    if (all.some((x) => x.case_id === caseId)) await logEvent({ actor: "sethu", type: "asset", ok: true, summary: `Custody of case ${caseId}'s evidence moved on chain to the High Court; evidence re-presented to it` });
     return c;
   }
   if (!["ongoing", "pending", "referred_mediation"].includes(status)) throw new FlowError("Use the judgment form to judge a case");
@@ -164,132 +179,324 @@ export async function publicView(caseId: string) {
 
 // ---------- evidence ----------
 
-export async function fileEvidence(input: {
+const policyInput = (e: EvidenceRecord): PolicyInput => ({
+  anonymous: e.anonymous,
+  minor: e.minor,
+  hasSubject: e.claims.subject_name !== undefined,
+  redacted: e.status === "redaction_ordered",
+  present: Object.keys(e.claims),
+});
+
+async function custodyAsset(e: { evidence_id: string; documents_hash: string; metadata_hash: string }, ownerKey: string) {
+  const asset_id = `praman-${e.evidence_id.toLowerCase()}-${Date.now().toString(36)}`;
+  await createAsset({ asset_id, creator_did: did(ownerKey), owner_did: did(ownerKey), metadata_hash: e.metadata_hash, media_hash: e.documents_hash, metadata_uri: `esakshya://vault/${e.evidence_id}` });
+  return asset_id;
+}
+
+// Present the credential to one audience under the disclosure policy, bound to a fresh challenge.
+async function presentTo(e: EvidenceRecord, audience: Audience, courtKey?: string): Promise<Presented> {
+  const disclosed = disclosedFor(audience, policyInput(e));
+  const nonce = randomBytes(9).toString("base64url");
+  const aud = audience === "court" ? audienceOf(courtKey!) : `praman-${audience}`;
+  const p = await present({ credential_id: e.credential_id, holder_did: did(e.holder), disclose: disclosed, nonce, audience: aud }, e.credential);
+  const pr: Presented = { audience, to: courtKey ?? audience, nonce, aud, disclosed, presentation: p.presentation, at: now() };
+  pr.verify = await verifyNow(p.presentation, nonce, aud);
+  return pr;
+}
+
+export type FileInput = {
   case_id: string;
+  type: string;
+  title: string;
   description: string;
-  file: { buf: Buffer; name: string };
-  agencyKey?: string; // set when an agency files directly
-  submitterKey?: string; // the person filing, if known
+  location?: string;
+  captured_at?: string;
+  metadata: Record<string, string>;
+  subject?: { name?: string; age?: number };
+  file: { buf: Buffer; name: string; mime: string };
+  agencyKey?: string;
+  submitterKey?: string;
   hideIdentity: boolean;
-}) {
+  supersedes?: EvidenceRecord;
+};
+
+export async function fileEvidence(input: FileInput) {
   const { c } = await mustCase(input.case_id);
   const cur = latest(c);
   if (cur.claims.status === "judged") throw new FlowError("This case is closed", 409);
+  if (!EVIDENCE_TYPES.includes(input.type)) throw new FlowError("Unknown evidence type");
   const issuerKey = input.agencyKey ?? c.agency; // people's filings are signed by the case's agency
   const filedby = input.agencyKey ?? input.submitterKey;
   const holderKey = filedby ?? issuerKey;
+  const minor = input.subject?.age !== undefined && input.subject.age < 18;
 
-  const stored = await storeFile(input.file.buf, input.file.name);
-  const claims: Record<string, string | boolean> = {
+  // 1. Deposit in the government vault: content hash, metadata record, s.63 certificate, custody log.
+  const rec = await deposit({
     case_id: input.case_id,
-    date: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
-    documents_hash: stored.sha256,
-    document_url: stored.uri,
-    description: input.description,
-    is_valid: true,
-  };
-  if (filedby) claims.filedby = did(filedby);
-  const res = await issue({ issuer_did: did(issuerKey), schema_id: SCHEMAS.evidence, holder_did: did(holderKey), claims: claims as Record<string, string | number> });
+    type: input.type as EvidenceType,
+    title: input.title,
+    file: input.file,
+    captured_at: input.captured_at || now(),
+    captured_by: name(issuerKey),
+    metadata: input.metadata,
+  });
 
-  // Filing = presenting to the court hearing the case, bound to that court's challenge.
+  // 2. Sign the envelope. Identifying fields are SD claims; the policy decides who sees them.
+  const version = (input.supersedes?.version ?? 0) + 1;
+  const claims: Record<string, unknown> = {
+    evidence_id: rec.evidence_id,
+    case_id: input.case_id,
+    type: input.type,
+    title: input.title,
+    captured_at: rec.captured_at.replace(/\.\d+Z$/, "Z"),
+    documents_hash: rec.file.sha256,
+    metadata_hash: rec.metadata_hash,
+    version,
+    description: input.description,
+    vault_uri: `esakshya://vault/${rec.evidence_id}`,
+  };
+  if (rec.section63) claims.section63_hash = rec.section63.text_hash;
+  if (input.supersedes) claims.supersedes = input.supersedes.credential_id;
+  if (input.location) claims.location = input.location;
+  if (filedby) claims.filedby = did(filedby);
+  if (input.subject?.name) claims.subject_name = input.subject.name;
+  if (input.subject?.age !== undefined) {
+    claims.subject_age = input.subject.age;
+    claims.subject_is_minor = minor;
+  }
+  const res = await issue({ issuer_did: did(issuerKey), schema_id: SCHEMAS.evidence, holder_did: did(holderKey), claims: claims as Record<string, string | number> });
+  await vaultCustody(rec.evidence_id, "credential issued", name(issuerKey), `Sethu credential ${res.credential_id}`);
+
+  // 3. Chain of custody on Sethu: the item is registered to the agency, then handed to the court.
   const court = courtKeyOf(String(cur.claims.court));
-  const disclosed = ["document_url", ...(filedby && !input.hideIdentity ? ["filedby"] : [])];
-  const nonce = randomBytes(9).toString("base64url");
-  const p = await present({ credential_id: res.credential_id, holder_did: did(holderKey), disclose: disclosed, nonce, audience: audienceOf(court) }, res.credential);
+  const custody_asset = await custodyAsset({ evidence_id: rec.evidence_id, documents_hash: rec.file.sha256, metadata_hash: rec.metadata_hash }, issuerKey);
+  await transferAsset(custody_asset, did(court), did(issuerKey));
+  await vaultCustody(rec.evidence_id, "handed to court", name(court), `On-chain custody asset ${custody_asset} transferred to ${name(court)}`);
 
   const ev: EvidenceRecord = {
     id: rid(),
+    evidence_id: rec.evidence_id,
     case_id: input.case_id,
-    description: input.description,
+    type: input.type,
+    title: input.title,
+    version,
+    supersedes: input.supersedes?.credential_id,
     issuer: issuerKey,
     holder: holderKey,
     filedby,
     anonymous: input.hideIdentity || !filedby,
-    file: { name: input.file.name, ...stored },
+    minor,
+    claims,
     credential_id: res.credential_id,
     credential: res.credential,
-    presented: { to: court, nonce, audience: audienceOf(court), disclosed, presentation: p.presentation },
-    status: "admissible",
+    custody_asset,
+    presentations: [],
+    status: "filed",
+    rulings: [],
     filed_at: now(),
   };
+
+  // 4. Filing = presenting to the court hearing the case.
+  ev.presentations.push(await presentTo(ev, "court", court));
+
   const all = await getEvidence();
+  if (input.supersedes) {
+    const old = all.find((x) => x.id === input.supersedes!.id);
+    if (old) {
+      await setStatus(old.credential_id, "revoke");
+      old.status = "superseded";
+      await logEvent({ actor: issuerKey, type: "revoke", summary: `${old.evidence_id} v${old.version} superseded by the corrected ${rec.evidence_id} v${version}: old credential revoked` });
+    }
+  }
   all.push(ev);
   await saveEvidence(all);
   await logEvent({
     actor: issuerKey,
     type: "issue",
     ok: true,
-    summary: `${name(issuerKey)} signed evidence for ${input.case_id}: "${input.description}"${ev.anonymous ? " (filer hidden from the court)" : ` filed by ${name(filedby)}`}. File ${stored.mock ? "stored (mock IPFS)" : "pinned to IPFS"}.`,
+    summary: `${name(issuerKey)} signed ${TYPE_FIELDS[input.type].label.toLowerCase()} ${rec.evidence_id} for ${input.case_id}${ev.anonymous ? " (filer anonymous)" : ` filed by ${name(filedby)}`}${minor ? "; subject is a minor" : ""}`,
   });
-  await logEvent({ actor: holderKey === issuerKey && !filedby ? "anonymous" : holderKey, type: "present", summary: `Evidence presented to the ${name(court)}: disclosed ${disclosed.join(", ")}${ev.anonymous ? "; filedby withheld" : ""}` });
+  await logEvent({ actor: "sethu", type: "asset", ok: true, summary: `Custody of ${rec.evidence_id} recorded on chain: ${name(issuerKey)} → ${name(court)}` });
+  const cp = ev.presentations[0];
+  await logEvent({ actor: holderKey === issuerKey && !filedby ? "anonymous" : holderKey, type: "present", ok: cp.verify?.valid, checks: cp.verify?.checks, summary: `Presented ${rec.evidence_id} to the ${name(court)}: disclosed ${cp.disclosed.join(", ") || "nothing optional"}` });
   return ev;
 }
 
 async function mustEvidence(id: string) {
   const all = await getEvidence();
-  const e = all.find((x) => x.id === id);
+  const e = all.find((x) => x.id === id || x.evidence_id === id);
   if (!e) throw new FlowError("Evidence not found", 404);
   return { all, e };
 }
 
-// The court verifies the holder's presentation with its own challenge and re-hashes the file.
+// Re-verify what an audience holds (and re-hash the vault content) right now.
 export async function verifyEvidence(id: string, actorKey: string) {
   const { all, e } = await mustEvidence(id);
-  e.verify = await verifyNow(e.presented.presentation, e.presented.nonce, e.presented.audience);
-  try {
-    const got = sha256Hex(await readFile(e.file.cid));
-    e.rehash = { match: got === e.file.sha256, at: now(), got };
-  } catch {
-    e.rehash = undefined;
+  const aud = audienceFor(actorKey, e, (await mustCase(e.case_id)).c);
+  let pr = e.presentations.filter((p) => p.audience === aud).at(-1);
+  if (!pr || (aud !== "court" && e.status === "redaction_ordered" && pr.disclosed.includes("description"))) {
+    pr = await presentTo(e, aud as Audience, aud === "court" ? courtKeyOf(String(latest((await mustCase(e.case_id)).c).claims.court)) : undefined);
+    e.presentations.push(pr);
+  } else {
+    pr.verify = await verifyNow(pr.presentation, pr.nonce, pr.aud);
   }
   await saveEvidence(all);
-  await logEvent({
-    actor: actorKey,
-    type: "verify",
-    ok: e.verify.valid && e.rehash?.match !== false,
-    checks: e.verify.checks,
-    summary: `${name(actorKey)} verified evidence "${e.description}": ${e.verify.valid ? "valid" : "invalid"}${e.rehash ? (e.rehash.match ? ", file matches its hash" : ", FILE ALTERED since filing") : ""}`,
-  });
+  await logEvent({ actor: actorKey, type: "verify", ok: pr.verify?.valid, checks: pr.verify?.checks, summary: `${name(actorKey)} verified ${e.evidence_id} (${AUDIENCE_LABEL[aud as Audience] ?? aud} view): ${pr.verify?.valid ? "valid" : "invalid"}` });
   return e;
 }
 
-export async function ruleInadmissible(id: string, courtKey: string) {
-  const { all, e } = await mustEvidence(id);
-  const { c } = await mustCase(e.case_id);
-  if (latest(c).claims.status === "judged") throw new FlowError("The case is judged; evidence can no longer be ruled on", 409);
-  if (courtKeyOf(String(latest(c).claims.court)) !== courtKey) throw new FlowError(`Only the ${latest(c).claims.court} can rule on this evidence now`, 403);
-  if (e.status === "inadmissible") throw new FlowError("Already ruled inadmissible", 409);
-  await setStatus(e.credential_id, "revoke");
-  e.status = "inadmissible";
-  e.ruled_by = courtKey;
-  await saveEvidence(all);
-  await logEvent({ actor: courtKey, type: "revoke", summary: `${name(courtKey)} ruled evidence "${e.description}" inadmissible: credential revoked` });
-  return verifyEvidence(id, courtKey);
-}
-
-// Attack demo: the same presentation shown to the other court.
+// Attack demo: the court's presentation replayed at the other court.
 export async function replayEvidence(id: string) {
   const { e } = await mustEvidence(id);
-  const other = e.presented.to === "highCourt" ? "localCourt" : "highCourt";
-  const r = await verifyNow(e.presented.presentation, randomBytes(9).toString("base64url"), audienceOf(other));
-  await logEvent({ actor: other, type: "verify", ok: r.valid, checks: r.checks, summary: `${name(other)} tried a replayed evidence proof: ${r.valid ? "accepted" : "rejected"}` });
+  const pr = e.presentations.filter((p) => p.audience === "court").at(-1);
+  if (!pr) throw new FlowError("Nothing presented to a court yet", 409);
+  const other = pr.to === "highCourt" ? "localCourt" : "highCourt";
+  const r = await verifyNow(pr.presentation, randomBytes(9).toString("base64url"), audienceOf(other));
+  await logEvent({ actor: other, type: "verify", ok: r.valid, checks: r.checks, summary: `${name(other)} tried ${e.evidence_id}'s proof that was made for the ${name(pr.to)}: ${r.valid ? "accepted" : "rejected"}` });
   return { court: name(other), ...r };
 }
 
-// ---------- views ----------
+// A court order on a set of evidence: one signed Ruling credential, then each decision applied.
+export async function issueRuling(courtKey: string, caseId: string, decisions: { evidence_id: string; decision: string }[], orderText: string) {
+  const { c } = await mustCase(caseId);
+  const cur = latest(c);
+  if (cur.claims.status === "judged") throw new FlowError("The case is judged; evidence can no longer be ruled on", 409);
+  if (courtKeyOf(String(cur.claims.court)) !== courtKey) throw new FlowError(`Only the ${cur.claims.court} can rule on this case now`, 403);
+  if (!decisions.length) throw new FlowError("Choose a decision for at least one item");
+  const all = await getEvidence();
+  for (const d of decisions) {
+    const e = all.find((x) => x.evidence_id === d.evidence_id && x.case_id === caseId && x.status !== "superseded");
+    if (!e) throw new FlowError(`${d.evidence_id} is not live evidence in this case`);
+    if (e.status === "rejected") throw new FlowError(`${d.evidence_id} was already rejected`, 409);
+    if (!DECISIONS.includes(d.decision)) throw new FlowError(`Unknown decision ${d.decision}`);
+  }
 
-const strip = (e: EvidenceRecord, showFiler: boolean) => ({
-  ...e,
-  credential: undefined,
-  presented: { ...e.presented, presentation: undefined },
-  filedby: showFiler ? e.filedby : undefined,
-  filedby_label: showFiler ? name(e.filedby) : undefined,
-});
+  const rulings = await getRulings();
+  const ruling_id = `ORD-${caseId}-${rulings.filter((r) => r.case_id === caseId).length + 1}`;
+  const order_hash = sha256Hex(Buffer.from(orderText));
+  const claims = { ruling_id, case_id: caseId, court: name(courtKey), date: now().replace(/\.\d+Z$/, "Z"), decisions: decisions.map((d) => `${d.evidence_id}=${d.decision}`), order_hash };
+  const res = await issue({ issuer_did: did(courtKey), schema_id: SCHEMAS.ruling, holder_did: did(courtKey), claims: claims as unknown as Record<string, string | number> });
+  rulings.push({ ruling_id, case_id: caseId, court: courtKey, decisions, order_text: orderText, order_hash, credential_id: res.credential_id, credential: res.credential, issued_at: now() });
+  await saveRulings(rulings);
+  await logEvent({ actor: courtKey, type: "issue", ok: true, summary: `${name(courtKey)} signed order ${ruling_id} on ${decisions.length} item(s): ${claims.decisions.join(", ")}` });
 
-// Court and agency see evidence as presented: an anonymous filer's identity is never sent.
-export async function evidenceFor(caseId: string | undefined, viewerKey: string) {
+  for (const d of decisions) {
+    const e = all.find((x) => x.evidence_id === d.evidence_id && x.status !== "superseded")!;
+    e.rulings.push({ ruling_id, decision: d.decision, court: courtKey, at: now() });
+    e.status = d.decision as EvidenceRecord["status"];
+    if (d.decision === "rejected") {
+      await setStatus(e.credential_id, "revoke");
+      await logEvent({ actor: courtKey, type: "revoke", summary: `${e.evidence_id} rejected under ${ruling_id}: credential revoked` });
+    }
+    if (d.decision === "redaction_ordered") e.presentations = e.presentations.filter((p) => p.audience === "court");
+    await vaultCustody(e.evidence_id, `court order: ${d.decision.replace("_", " ")}`, name(courtKey), `${ruling_id} (Sethu ${res.credential_id})`);
+  }
+  await saveEvidence(all);
+  return rulings.at(-1)!;
+}
+
+// The agency re-files an item the court sent back for correction; the new version supersedes it.
+export async function refile(id: string, agencyKey: string, input: Omit<FileInput, "case_id" | "type" | "agencyKey" | "supersedes" | "hideIdentity">) {
+  const { e } = await mustEvidence(id);
+  if (e.status !== "correction_ordered") throw new FlowError("The court has not ordered a correction for this item", 409);
+  if (e.issuer !== agencyKey) throw new FlowError("Only the agency that signed it can re-file it", 403);
+  return fileEvidence({ ...input, case_id: e.case_id, type: e.type, agencyKey, supersedes: e, hideIdentity: e.anonymous, submitterKey: e.filedby !== agencyKey ? e.filedby : undefined });
+}
+
+// Who is looking decides which presentation they get.
+function audienceFor(viewerKey: string, e: EvidenceRecord, c: CaseRecord): Audience | "issuer" | "holder" {
+  const v = byKey(viewerKey);
+  if (!v) return "public";
+  if (v.kind === "court") return "court";
+  if (viewerKey === e.issuer) return "issuer";
+  if (viewerKey === e.holder || viewerKey === e.filedby) return "holder";
+  if (v.kind === "people" && (c.plaintiff === viewerKey || c.defendant === viewerKey)) return "opposing_party";
+  return "public";
+}
+
+// Ensures a presentation exists for this audience and returns what that audience may see.
+export async function evidenceView(e: EvidenceRecord, viewerKey: string | undefined, c: CaseRecord) {
+  const aud = viewerKey ? audienceFor(viewerKey, e, c) : "public";
+  const full = aud === "issuer" || aud === "holder";
+  let pr: Presented | undefined;
+  if (!full) {
+    pr = e.presentations.filter((p) => p.audience === aud).at(-1);
+    if (!pr && e.status !== "superseded") {
+      try {
+        pr = await presentTo(e, aud as Audience, aud === "court" ? courtKeyOf(String(latest(c).claims.court)) : undefined);
+        const all = await getEvidence();
+        all.find((x) => x.id === e.id)?.presentations.push(pr);
+        await saveEvidence(all);
+      } catch {}
+    }
+  }
+  const policy = AUDIENCES.map((a) => ({ audience: a, decisions: decide(a, policyInput(e)) }));
+  return {
+    id: e.id,
+    evidence_id: e.evidence_id,
+    case_id: e.case_id,
+    type: e.type,
+    type_label: TYPE_FIELDS[e.type]?.label ?? e.type,
+    title: e.title,
+    version: e.version,
+    supersedes: e.supersedes,
+    issuer: e.issuer,
+    issuer_label: name(e.issuer),
+    status: e.status,
+    rulings: e.rulings.map((r) => ({ ...r, court_label: name(r.court) })),
+    minor: aud === "court" || full ? e.minor : undefined,
+    anonymous: e.anonymous,
+    credential_id: e.credential_id,
+    custody_asset: e.custody_asset,
+    filed_at: e.filed_at,
+    audience: aud,
+    // What this viewer actually holds: the full credential (issuer/holder) or a presentation.
+    artifact: full ? { kind: "credential" as const, token: e.credential } : pr ? { kind: "presentation" as const, token: pr.presentation, nonce: pr.nonce, aud: pr.aud, disclosed: pr.disclosed, verify: pr.verify, at: pr.at } : null,
+    claims_seen: full ? e.claims : pr?.verify?.claims,
+    policy,
+  };
+}
+
+export async function evidenceFor(caseId: string | undefined, viewerKey: string | undefined) {
+  const cases = await getCases();
   const all = (await getEvidence()).filter((e) => !caseId || e.case_id === caseId);
-  return all.map((e) => strip(e, !e.anonymous || e.filedby === viewerKey || e.holder === viewerKey));
+  const out = [];
+  for (const e of all) {
+    const c = cases.find((x) => x.case_id === e.case_id);
+    if (c) out.push(await evidenceView(e, viewerKey, c));
+  }
+  return out;
+}
+
+export async function rulingsFor(caseId: string) {
+  return (await getRulings()).filter((r) => r.case_id === caseId).map((r) => ({ ...r, court_label: name(r.court) }));
+}
+
+export async function vaultView(evidenceId: string, viewerKey: string) {
+  const rec = await getRecord(evidenceId);
+  if (!rec) throw new FlowError("No such vault record", 404);
+  const v = byKey(viewerKey);
+  if (!v || v.kind === "people") {
+    const e = (await getEvidence()).find((x) => x.evidence_id === evidenceId);
+    if (!e || (e.holder !== viewerKey && e.filedby !== viewerKey)) throw new FlowError("The vault is open to courts, agencies and the filer", 403);
+  }
+  return { ...rec, custody_check: checkCustody(rec), metadata_hash_check: metadataHashOf(rec) === rec.metadata_hash, canonical_metadata: canonical(rec.metadata) };
+}
+
+export async function registerPerson(agencyKey: string, label: string) {
+  const clean = label.trim().slice(0, 20);
+  if (clean.length < 2) throw new FlowError("Name must be 2–20 characters");
+  const username = clean.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 16);
+  if (!username || byUsername(username)) throw new FlowError("That user name is taken; try a different name");
+  const key = `p-${username}`;
+  const didValue = await createDid(clean, "Human", "holder", newMockDid(key));
+  const people = await readJson<Identity[]>("people", []);
+  const id: Identity = { key, label: clean, kind: "people", username, did: didValue };
+  people.push(id);
+  await writeJson("people", people);
+  const password = addUser(id);
+  await logEvent({ actor: agencyKey, type: "did", ok: true, summary: `${name(agencyKey)} registered ${clean} with a new DID ${didValue}` });
+  return { ...id, password };
 }
 
 export async function caseDetail(caseId: string) {
@@ -331,16 +538,39 @@ export async function listCases() {
   });
 }
 
-export async function wallet(key: IdKey | string) {
+export async function wallet(key: string) {
   const cases = (await getCases()).filter((c) => c.plaintiff === key || c.defendant === key);
-  const evidence = (await getEvidence()).filter((e) => e.holder === key || e.filedby === key);
+  const mine = (await getEvidence()).filter((e) => e.holder === key || e.filedby === key);
+  const evidence = [];
+  for (const e of mine) {
+    const c = (await getCases()).find((x) => x.case_id === e.case_id);
+    if (c) evidence.push(await evidenceView(e, key, c));
+  }
   return {
     cases: cases.map((c) => {
       const v = latest(c);
-      return { case_id: c.case_id, title: c.title, role: c.plaintiff === key ? "plaintiff" : "defendant", other: name(c.plaintiff === key ? c.defendant : c.plaintiff), status: v.claims.status, court: v.claims.court, version: v.version, issuer: name(v.issuer), judgment: v.claims.judgment, winner: v.claims.winner, versions: c.versions.length, opened_at: c.versions[0].issued_at, updated_at: v.issued_at };
+      return { case_id: c.case_id, title: c.title, role: c.plaintiff === key ? "plaintiff" : "defendant", other: name(c.plaintiff === key ? c.defendant : c.plaintiff), status: v.claims.status, court: v.claims.court, version: v.version, issuer: name(v.issuer), judgment: v.claims.judgment, winner: v.claims.winner, versions: c.versions.length, opened_at: c.versions[0].issued_at, updated_at: v.issued_at, credential_id: v.copies.find((x) => x.holder === key)?.credential_id };
     }),
-    evidence: evidence.map((e) => strip(e, true)),
+    evidence,
   };
+}
+
+// The holder's own Case credential, for the audit view.
+export async function caseCredentialFor(caseId: string, viewerKey: string, version?: number) {
+  const { c } = await mustCase(caseId);
+  const v = version ? c.versions.find((x) => x.version === version) : latest(c);
+  if (!v) throw new FlowError("No such version", 404);
+  const viewer = byKey(viewerKey);
+  // Parties get their own copy; courts and agencies inspect the plaintiff's copy (they're on the trail).
+  const copy = v.copies.find((x) => x.holder === viewerKey) ?? (viewer && viewer.kind !== "people" ? v.copies[0] : undefined);
+  if (!copy) throw new FlowError("Only parties, courts and agencies can open the full Case credential", 403);
+  return { kind: "credential" as const, token: copy.credential, version: v.version, issuer_label: name(v.issuer), revoked: v.revoked };
+}
+
+export async function rulingCredential(rulingId: string) {
+  const r = (await getRulings()).find((x) => x.ruling_id === rulingId);
+  if (!r) throw new FlowError("No such order", 404);
+  return { kind: "credential" as const, token: r.credential, order_text: r.order_text };
 }
 
 export async function fileFor(cid: string) {
@@ -349,6 +579,7 @@ export async function fileFor(cid: string) {
 }
 
 export async function resetDemo() {
-  for (const n of ["cases", "evidence", "events", "mock-status", "mock-assets"]) await writeJson(n, n.startsWith("mock") ? {} : []);
+  for (const n of ["cases", "evidence", "rulings", "events", "mock-status", "mock-assets"]) await writeJson(n, n.startsWith("mock") ? {} : []);
+  await fs.rm(path.join(process.cwd(), "data", "vault"), { recursive: true, force: true });
   await logEvent({ actor: "sethu", type: "reset", summary: "Demo reset" });
 }

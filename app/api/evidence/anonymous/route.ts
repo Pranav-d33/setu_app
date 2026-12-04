@@ -3,8 +3,8 @@ import { fileEvidence } from "@/lib/praman";
 import { errorResponse } from "@/lib/http";
 import { parseEvidenceForm } from "@/lib/form";
 
-// No login needed. A witness may give their Praman username and password to keep a copy in
-// their wallet; their identity is still withheld from the court by selective disclosure.
+// No login needed. A witness may give their Praman user name and password to keep a copy in
+// their wallet; their identity is still withheld from everyone by the disclosure policy.
 export async function POST(req: Request) {
   try {
     const form = await req.formData();
@@ -18,7 +18,7 @@ export async function POST(req: Request) {
       submitterKey = id.key;
     }
     const ev = await fileEvidence({ ...parsed, submitterKey, hideIdentity: true });
-    return Response.json({ evidence: { id: ev.id, receipt: ev.credential_id, hash: ev.file.sha256 } });
+    return Response.json({ evidence: { id: ev.id, evidence_id: ev.evidence_id, receipt: ev.credential_id, hash: ev.claims.documents_hash } });
   } catch (e) {
     return errorResponse(e);
   }
