@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { AuditPanel } from "../_ui/audit";
-import { EvidenceList, type Evidence } from "../_ui/evidence";
-import { Card, CardHeader, Empty, fmtTime, NeedRole, Pill, RoleHeader, ROLE_COLOR, STATUS_LABEL, useMe, usePoll } from "../_ui/kit";
+import { AuditPanel } from "@/app/_ui/audit";
+import { EvidenceList, type Evidence } from "@/app/_ui/evidence";
+import { Card, CardHeader, Empty, fmtTime, NeedRole, Pill, RoleHeader, ROLE_COLOR, STATUS_LABEL, useMe, usePoll } from "@/app/_ui/kit";
 
 type WCase = { case_id: string; title: string; role: string; other: string; status: string; court: string; version: number; issuer: string; judgment?: string; winner?: string; versions: number; opened_at: string; updated_at: string };
 

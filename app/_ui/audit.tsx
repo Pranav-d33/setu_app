@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { audit, type Parsed, type Step } from "./verifier";
 import { api, Button, CheckChips } from "./kit";
+import { CopyBlock, CopyText } from "./copy";
 
 type Artifact = { kind: "credential" | "presentation"; token: string; nonce?: string; aud?: string; disclosed?: string[]; verify?: { valid: boolean; checks: { name: string; passed: boolean; detail?: string }[]; at: string } };
 type AuditResp = { artifact?: Artifact; documents_hash?: string; evidence_id?: string; can_open_vault?: boolean; custody_asset?: string; error?: string };
@@ -77,7 +78,7 @@ export function AuditPanel({ url, label = "Independent audit" }: { url: string; 
             ))}
             {busy && <li className="text-[12px] text-muted">Checking…</li>}
           </ol>
-          {parsed && <Decoded parsed={parsed} />}
+          {parsed && meta?.artifact && <Decoded parsed={parsed} token={meta.artifact.token} />}
           {meta?.artifact?.verify && (
             <details className="rounded-lg bg-stone-50 p-2.5 text-[12px]">
               <summary className="cursor-pointer font-medium">For comparison: Sethu&apos;s own /v1/verify report (checked {new Date(meta.artifact.verify.at).toLocaleTimeString("en-IN")})</summary>
@@ -106,54 +107,50 @@ function StepRow({ s }: { s: Step }) {
         {(s.computed || s.raw || s.source) && <span className="text-[11px] text-muted">{more ? "▾" : "▸"} evidence</span>}
       </button>
       {more && (
-        <div className="space-y-1.5 border-t border-line bg-stone-50 px-3 py-2 font-mono text-[11px]">
-          {s.computed && <p className="break-all"><span className="text-muted">computed </span>{s.computed}</p>}
-          {s.expected && <p className="break-all"><span className="text-muted">expected </span>{s.expected}</p>}
-          {s.source && (
-            <p className="break-all">
-              <span className="text-muted">source </span>
-              <a className="underline" href={s.source} target="_blank" rel="noreferrer">
-                {s.source}
-              </a>
-            </p>
-          )}
-          {curlPath && s.source && !curlPath.startsWith("/v1/schemas") && !curlPath.startsWith("/v1/assets") && !curlPath.startsWith("/v1/issuers") && <p className="break-all text-muted">repeat: curl -s {s.source}</p>}
-          {s.raw && <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded bg-white p-2">{s.raw.length > 3000 ? s.raw.slice(0, 3000) + "…" : s.raw}</pre>}
+        <div className="space-y-1.5 border-t border-line bg-stone-50 px-3 py-2">
+          {s.computed && <CopyText label="Computed" value={s.computed} />}
+          {s.expected && <CopyText label="Expected" value={s.expected} />}
+          {s.source && <CopyText label="Source (Sethu)" value={s.source} />}
+          {s.source && curlPath && !/^\/v1\/(schemas|assets|issuers)/.test(curlPath) && <CopyText label="Repeat yourself" value={`curl -s ${s.source}`} />}
+          {s.source && curlPath && /^\/v1\/(schemas|assets|issuers)/.test(curlPath) && <p className="text-[11px] text-muted">This Sethu endpoint needs a team API key; Praman fetched it with its key and passed the response through unchanged.</p>}
+          {s.raw && <CopyBlock title="Raw data" value={s.raw} maxH="max-h-48" />}
         </div>
       )}
     </li>
   );
 }
 
-function Decoded({ parsed }: { parsed: Parsed }) {
+function Decoded({ parsed, token }: { parsed: Parsed; token: string }) {
+  const issuerJwt = parsed.issuer.raw;
+  const sig = issuerJwt.split(".")[2];
   return (
-    <details className="rounded-lg bg-stone-50 p-2.5 text-[12px]">
-      <summary className="cursor-pointer font-medium">Decoded token</summary>
-      <div className="mt-2 space-y-2 font-mono text-[11px]">
-        <p className="text-muted">Header</p>
-        <pre className="overflow-auto rounded bg-white p-2">{JSON.stringify(parsed.issuer.header, null, 2)}</pre>
-        <p className="text-muted">Payload (as signed by the issuer; hidden claims appear only as _sd digests)</p>
-        <pre className="max-h-72 overflow-auto rounded bg-white p-2">{JSON.stringify(parsed.issuer.payload, null, 2)}</pre>
+    <details className="rounded-lg bg-stone-50 p-2.5 text-[12px]" open>
+      <summary className="cursor-pointer font-medium">The token you hold, decoded (everything copyable)</summary>
+      <div className="mt-2 space-y-3">
+        <CopyBlock title={`Full ${parsed.kb ? "presentation (SD-JWT + key binding)" : parsed.format === "sd-jwt" ? "credential (SD-JWT with disclosures)" : "credential (JWT)"}`} value={token} maxH="max-h-32" />
+        <CopyText label="Issuer JWT" value={issuerJwt} />
+        <CopyText label="Signature (Ed25519, b64url)" value={sig} />
+        <CopyText label="Signing input" value={parsed.issuer.signingInput} />
+        <CopyBlock title="Header" value={JSON.stringify(parsed.issuer.header, null, 2)} />
+        <CopyBlock title="Payload (as signed; hidden claims are only _sd digests)" value={JSON.stringify(parsed.issuer.payload, null, 2)} maxH="max-h-80" />
         {parsed.disclosures.length > 0 && (
-          <>
-            <p className="text-muted">Disclosures you received</p>
-            <table className="w-full rounded bg-white text-left">
-              <tbody>
-                {parsed.disclosures.map((d) => (
-                  <tr key={d.digest} className="border-b border-line last:border-0">
-                    <td className="px-2 py-1">{d.name}</td>
-                    <td className="px-2 py-1 break-all">{JSON.stringify(d.value)}</td>
-                    <td className="px-2 py-1 break-all text-muted">{d.digest}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </>
+          <div className="space-y-1.5">
+            <p className="text-[11.5px] text-muted">Disclosures you received (base64url → [salt, claim, value]; digest = sha256 of the base64url string)</p>
+            {parsed.disclosures.map((d) => (
+              <div key={d.digest} className="space-y-1 rounded bg-white p-2">
+                <p className="text-[12px] font-medium">{d.name}</p>
+                <CopyText label="Value" value={JSON.stringify(d.value)} />
+                <CopyText label="Disclosure" value={d.raw} />
+                <CopyText label="Digest" value={d.digest} />
+              </div>
+            ))}
+          </div>
         )}
         {parsed.kb && (
           <>
-            <p className="text-muted">Key-binding JWT</p>
-            <pre className="overflow-auto rounded bg-white p-2">{JSON.stringify({ header: parsed.kb.header, payload: parsed.kb.payload }, null, 2)}</pre>
+            <CopyText label="Key-binding JWT" value={parsed.kb.raw} />
+            <CopyText label="KB signature" value={parsed.kb.raw.split(".")[2]} />
+            <CopyBlock title="Key-binding payload" value={JSON.stringify(parsed.kb.payload, null, 2)} />
           </>
         )}
       </div>

@@ -59,6 +59,18 @@ cp .env.example .env.local        # SETHU_MOCK=1 runs with no key
 npm run dev                       # http://localhost:3000
 ```
 
+Three separate portals, each with its own sign-in and menu:
+
+| Portal | Sign in at | Who | Can |
+|---|---|---|---|
+| Citizen | `/citizen/login` | parties, witnesses | see their cases and evidence, file evidence (optionally hiding their identity) |
+| Law enforcement | `/agency/login` | police, cbi | open cases, file and re-file evidence, register people |
+| Court | `/court/login` | localcourt, highcourt | docket, review evidence, sign orders, refer, judge |
+
+`proxy.ts` enforces this on the server for every portal page (wrong role → own portal; no
+session → that portal's login), and every API checks the role again. Public pages: the case
+record, anonymous tips, the network view.
+
 Every person has their own login. Passwords are generated on first run (scrypt-hashed in
 `data/users.json`) and written once to `demo-logins.local.md`, which is gitignored. Agencies can
 register more people; each gets a new DID on Sethu and a one-time password. Demo auth only.

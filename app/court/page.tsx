@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Card, CardHeader, Empty, NeedRole, Pill, RoleHeader, ROLE_COLOR, STATUS_LABEL, useMe, usePoll } from "../_ui/kit";
+import { Card, CardHeader, Empty, NeedRole, Pill, RoleHeader, ROLE_COLOR, STATUS_LABEL, useMe, usePoll } from "@/app/_ui/kit";
 
 type Row = { case_id: string; title: string; status: string; court: string; version: number; plaintiff_label?: string; defendant_label?: string };
 

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { api, Button, Card, CardHeader, CheckChips, Empty, fmtTime, RoleHeader, ROLE_COLOR, Toast, useAction, usePoll } from "../_ui/kit";
+import { CopyButton } from "../_ui/copy";
 
 type Ev = { id: string; at: string; actor: string; type: string; summary: string; ok?: boolean; checks?: { name: string; passed: boolean; detail?: string }[] };
 type View = {
@@ -99,7 +100,12 @@ export default function SethuPage() {
                       <span className="h-2 w-2 rounded-full" style={{ background: ROLE_COLOR[i.kind] }} />
                       {i.label}
                     </span>
-                    <span className="font-mono text-[10.5px] text-muted">{i.did.slice(0, 24)}…</span>
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <code className="select-all truncate font-mono text-[10.5px] text-muted" title={i.did}>
+                        {i.did}
+                      </code>
+                      <CopyButton value={i.did} />
+                    </span>
                   </li>
                 ))}
               </ul>

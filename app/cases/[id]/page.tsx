@@ -4,6 +4,7 @@ import { useParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { EvidenceList, type Evidence } from "../../_ui/evidence";
 import { AuditPanel } from "../../_ui/audit";
+import { CopyText } from "../../_ui/copy";
 import type { Me } from "../../_ui/kit";
 import { api, Button, Card, CardHeader, CheckChips, Field, fmtTime, inputCls, NeedRole, Pill, RoleHeader, ROLE_COLOR, STATUS_LABEL, Toast, upload, useAction, useMe, usePoll } from "../../_ui/kit";
 
@@ -110,6 +111,11 @@ function CaseView() {
                       <CheckChips checks={v.verify.checks} />
                     </div>
                   )}
+                  <div className="mt-1.5 space-y-0.5">
+                    {v.copies.map((cp) => (
+                      <CopyText key={cp.credential_id} label={`Credential (${cp.holder}'s copy)`} value={cp.credential_id} />
+                    ))}
+                  </div>
                   <div className="mt-2">
                     <AuditPanel url={`/api/audit?kind=case&id=${c.case_id}&version=${v.version}`} label={`Audit v${v.version} (signed by ${v.issuer_label})`} />
                   </div>

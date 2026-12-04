@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { api, Button, Card, CardHeader, Field, inputCls, NeedRole, RoleHeader, ROLE_COLOR, Toast, useAction, useMe, usePoll } from "../../_ui/kit";
+import { api, Button, Card, Field, inputCls, NeedRole, RoleHeader, ROLE_COLOR, Toast, useAction, useMe, usePoll } from "@/app/_ui/kit";
 
 
 export default function NewCasePage() {
@@ -51,53 +51,15 @@ export default function NewCasePage() {
           <Field label="Disputed item (optional)" hint="Registered as an asset on Sethu's chain; the judgment releases it to the winner">
             <input className={inputCls} value={f.asset_name} onChange={(e) => setF({ ...f, asset_name: e.target.value })} />
           </Field>
+          <p className="text-[13px] text-muted">
+            Party not listed? <a className="underline" href="/agency/people">Register them</a> first.
+          </p>
           <p className="text-[13px] text-muted">Starts in the <b className="text-ink">Local Court</b>, status <b className="text-ink">ongoing</b>.</p>
           <Button variant="primary" color={ROLE_COLOR.agency} className="w-full py-2.5" loading={busy === "create"}>
             Sign & open case
           </Button>
         </form>
       </Card>
-      <RegisterPerson onDone={people.refresh} />
     </main>
-  );
-}
-
-// Registers a new person: creates their DID on Sethu and a login with a one-time password.
-function RegisterPerson({ onDone }: { onDone: () => void }) {
-  const { busy, toast, setToast, run } = useAction();
-  const [label, setLabel] = useState("");
-  const [made, setMade] = useState<{ label: string; username: string; did: string; password: string } | null>(null);
-  return (
-    <Card>
-      <CardHeader title="Register a person" sub="Creates a holder DID on Sethu (counts against the team's DID quota) and a login for them" />
-      <form
-        className="space-y-3 p-5"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          const r = await run("reg", () => api<{ person?: { label: string; username: string; did: string; password: string } }>("/api/people", { label }));
-          if (r.person) {
-            setMade(r.person);
-            setLabel("");
-            onDone();
-          }
-        }}
-      >
-        <Toast toast={toast} onClose={() => setToast(null)} />
-        <div className="flex gap-2">
-          <input className={`${inputCls} flex-1`} value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Full name (≤ 20 characters)" maxLength={20} />
-          <Button variant="primary" color={ROLE_COLOR.agency} loading={busy === "reg"} disabled={label.trim().length < 2}>
-            Create DID & login
-          </Button>
-        </div>
-        {made && (
-          <div className="rounded-lg bg-emerald-50 p-3 text-[13px] text-emerald-900">
-            <p>
-              <b>{made.label}</b> registered. User name <b>{made.username}</b>, one-time password <code className="rounded bg-white px-1">{made.password}</code>. Hand these over; it won&apos;t be shown again.
-            </p>
-            <p className="break-all font-mono text-[11px]">{made.did}</p>
-          </div>
-        )}
-      </form>
-    </Card>
   );
 }

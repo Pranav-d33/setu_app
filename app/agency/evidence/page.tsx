@@ -1,7 +1,7 @@
 "use client";
 
-import { EvidenceList, type Evidence } from "../_ui/evidence";
-import { Card, CardHeader, Empty, NeedRole, RoleHeader, ROLE_COLOR, useMe, usePoll } from "../_ui/kit";
+import { EvidenceList, type Evidence } from "@/app/_ui/evidence";
+import { Card, CardHeader, Empty, NeedRole, RoleHeader, ROLE_COLOR, useMe, usePoll } from "@/app/_ui/kit";
 
 export default function EvidencePage() {
   const me = useMe();

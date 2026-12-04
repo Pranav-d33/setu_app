@@ -4,6 +4,7 @@ import { useParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { Card, CardHeader, fmtTime, NeedRole, RoleHeader, ROLE_COLOR, useMe, usePoll } from "../../_ui/kit";
 import { sha256 } from "../../_ui/verifier";
+import { CopyText } from "../../_ui/copy";
 
 type Rec = {
   evidence_id: string;
@@ -53,11 +54,8 @@ function Vault() {
         <Card>
           <CardHeader title="Content" sub={`${r.file.name} · ${r.file.mime} · ${r.file.size} bytes`} />
           <div className="space-y-2 p-5 text-[13px]">
-            <p className="break-all font-mono text-[11.5px]">sha256 {r.file.sha256}</p>
-            <p className="break-all font-mono text-[11.5px] text-muted">
-              {r.file.ipfs ? "ipfs://" : "store://"}
-              {r.file.cid}
-            </p>
+            <CopyText label="SHA-256" value={r.file.sha256} />
+            <CopyText label={r.file.ipfs ? "IPFS CID" : "Store ID"} value={r.file.cid} />
             <div className="flex gap-2">
               <a className="rounded-lg border border-line px-3 py-1.5 text-[13px]" href={`/api/vault/${r.evidence_id}/content`} target="_blank">
                 Open file
@@ -72,7 +70,12 @@ function Vault() {
                 Re-hash in my browser
               </button>
             </div>
-            {fileCheck && <p className={`break-all font-mono text-[11.5px] ${fileCheck === r.file.sha256 ? "text-emerald-700" : "text-red-700"}`}>{fileCheck === r.file.sha256 ? "✓ matches" : "✗ ALTERED"}: {fileCheck}</p>}
+            {fileCheck && (
+              <div className={fileCheck === r.file.sha256 ? "text-emerald-700" : "text-red-700"}>
+                <p className="text-[12.5px] font-medium">{fileCheck === r.file.sha256 ? "✓ Matches the hash signed into the credential" : "✗ ALTERED since filing"}</p>
+                <CopyText label="Computed here" value={fileCheck} />
+              </div>
+            )}
           </div>
         </Card>
 
@@ -87,11 +90,17 @@ function Vault() {
                 </div>
               ))}
             </dl>
-            <p className="break-all font-mono text-[11.5px]">metadata_hash {r.metadata_hash}</p>
+            <CopyText label="metadata_hash" value={r.metadata_hash} />
+            <CopyText label="Canonical JSON" value={r.canonical_metadata} />
             <button className="rounded-lg border border-line px-3 py-1.5 text-[13px]" onClick={async () => setMetaCheck(hex(await sha256(r.canonical_metadata)))}>
               Re-hash in my browser
             </button>
-            {metaCheck && <p className={`break-all font-mono text-[11.5px] ${metaCheck === r.metadata_hash ? "text-emerald-700" : "text-red-700"}`}>{metaCheck === r.metadata_hash ? "✓ matches" : "✗ mismatch"}: {metaCheck}</p>}
+            {metaCheck && (
+              <div className={metaCheck === r.metadata_hash ? "text-emerald-700" : "text-red-700"}>
+                <p className="text-[12.5px] font-medium">{metaCheck === r.metadata_hash ? "✓ Matches" : "✗ Mismatch"}</p>
+                <CopyText label="Computed here" value={metaCheck} />
+              </div>
+            )}
           </div>
         </Card>
       </div>
@@ -108,10 +117,12 @@ function Vault() {
               <span className="text-muted">Part B (expert): </span>
               {r.section63.part_b}
             </p>
-            <p className="break-all font-mono text-[11.5px] sm:col-span-2">
-              {r.section63.hash_algorithm} of record: {r.section63.hash}
-            </p>
-            <p className="break-all font-mono text-[11.5px] text-muted sm:col-span-2">certificate hash (section63_hash in the credential): {r.section63.text_hash}</p>
+            <div className="sm:col-span-2">
+              <CopyText label={`${r.section63.hash_algorithm} of record`} value={r.section63.hash} />
+            </div>
+            <div className="sm:col-span-2">
+              <CopyText label="Certificate hash" value={r.section63.text_hash} />
+            </div>
           </div>
         </Card>
       )}
@@ -127,9 +138,10 @@ function Vault() {
                   <b>{c.action}</b> · {c.by} · {fmtTime(c.at)}
                 </p>
                 <p className="text-muted">{c.note}</p>
-                <p className="break-all font-mono text-[10.5px] text-muted">
-                  prev {c.prev.slice(0, 18)}… → hash {c.hash.slice(0, 18)}…
-                </p>
+                <div className="mt-1 space-y-0.5">
+                  <CopyText label="prev" value={c.prev} />
+                  <CopyText label="hash" value={c.hash} />
+                </div>
               </div>
             </li>
           ))}

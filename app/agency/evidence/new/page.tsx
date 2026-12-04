@@ -1,7 +1,7 @@
 "use client";
 
-import { EvidenceForm } from "../../_ui/evidence-form";
-import { Card, NeedRole, RoleHeader, ROLE_COLOR, useMe } from "../../_ui/kit";
+import { EvidenceForm } from "@/app/_ui/evidence-form";
+import { Card, NeedRole, RoleHeader, ROLE_COLOR, useMe } from "@/app/_ui/kit";
 
 export default function NewEvidencePage() {
   const me = useMe();

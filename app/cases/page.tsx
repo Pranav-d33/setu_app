@@ -32,7 +32,7 @@ export default function CasesPage() {
         color={me ? ROLE_COLOR[me.kind] : ROLE_COLOR.public}
         right={
           me?.kind === "agency" && (
-            <Link href="/cases/new" className="rounded-lg px-4 py-2 text-[13px] font-medium text-white" style={{ background: ROLE_COLOR.agency }}>
+            <Link href="/agency/cases/new" className="rounded-lg px-4 py-2 text-[13px] font-medium text-white" style={{ background: ROLE_COLOR.agency }}>
               + Create case
             </Link>
           )

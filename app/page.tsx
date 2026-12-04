@@ -10,16 +10,16 @@ const PARTIES = [
 // [who logs in, what they do, where]
 const STEPS: [string, string, string][] = [
   ["Sethu", "Reset demo. The registry shows 4 issuers across 3 schemas, each approval live from Sethu.", "/sethu"],
-  ["Agency · police", "Create case PRM-001: Davy Jones v Capt Jack Sparrow. The Black Pearl goes on chain in Local Court custody. Sparrow's wallet is notified.", "/cases/new"],
-  ["People · davy", "Enter evidence: a document (bill of sale). It is deposited in the vault, hashed, signed by the police and presented to the court.", "/evidence/new"],
-  ["Agency · cbi", "Enter evidence: a photo of the hull carving with a 14-year-old deckhand in it. Same case, second issuer. Disclosure policy: the court learns only “minor involved”.", "/evidence/new"],
+  ["Agency · police", "Create case PRM-001: Davy Jones v Capt Jack Sparrow. The Black Pearl goes on chain in Local Court custody. Sparrow's wallet is notified.", "/agency/cases/new"],
+  ["People · davy", "Enter evidence: a document (bill of sale). It is deposited in the vault, hashed, signed by the police and presented to the court.", "/citizen/evidence/new"],
+  ["Agency · cbi", "Enter evidence: a photo of the hull carving with a 14-year-old deckhand in it. Same case, second issuer. Disclosure policy: the court learns only “minor involved”.", "/agency/evidence/new"],
   ["People · sparrow", "Open the case: the same evidence, but the opposing-party view. No location, no filer, no names. Audit on Sethu: hidden claims are only digests.", "/cases"],
-  ["Court · localcourt", "One order on the set: admit the photo with redaction, reject the bill of sale (revoked), send the statement back for correction. Signed as a Ruling credential.", "/judge"],
-  ["Agency · cbi", "Re-file the corrected statement: v2 supersedes v1 and revokes it.", "/evidence"],
-  ["Court · localcourt", "Refer to the High Court. Case v2 is signed by the court, v1 revoked; every evidence item's custody moves on chain.", "/judge"],
+  ["Court · localcourt", "One order on the set: admit the photo with redaction, reject the bill of sale (revoked), send the statement back for correction. Signed as a Ruling credential.", "/court"],
+  ["Agency · cbi", "Re-file the corrected statement: v2 supersedes v1 and revokes it.", "/agency/evidence"],
+  ["Court · localcourt", "Refer to the High Court. Case v2 is signed by the court, v1 revoked; every evidence item's custody moves on chain.", "/court"],
   ["Anonymous", "Will Turner files a sketch with no login. Nobody, not even the court, sees who filed it.", "/anonymous"],
-  ["Court · highcourt", "Demo: alter the vault copy → Audit: file integrity fails. Replay a proof at the Local Court: holder_binding fails.", "/evidence"],
-  ["Court · highcourt", "Give judgment for the defendant. The Pearl is released to Sparrow on chain.", "/judge"],
+  ["Court · highcourt", "Demo: alter the vault copy → Audit: file integrity fails. Replay a proof at the Local Court: holder_binding fails.", "/court/evidence"],
+  ["Court · highcourt", "Give judgment for the defendant. The Pearl is released to Sparrow on chain.", "/court"],
   ["Anyone", "On any credential press “Audit in my browser”: signature against the DID document, every disclosure digest, status-list bits, schema hash, accreditation, file hash and custody, each with its Sethu source URL.", "/cases"],
 ];
 
@@ -34,7 +34,7 @@ export default function Home() {
         </p>
         <div className="mt-5 flex gap-2">
           <Link href="/login" className="rounded-lg bg-ink px-4 py-2 text-[14px] font-medium text-white">
-            Log in
+            Sign in to a portal
           </Link>
           <Link href="/anonymous" className="rounded-lg border border-line bg-white px-4 py-2 text-[14px] font-medium">
             Submit an anonymous tip
@@ -60,7 +60,7 @@ export default function Home() {
       <section className="rounded-xl border border-line bg-white">
         <div className="border-b border-line px-5 py-4">
           <h2 className="font-semibold">Demo script</h2>
-          <p className="text-[13px] text-muted">Each person logs in with their own account (passwords in demo-logins.local.md on the presenter&apos;s laptop). Screens update live.</p>
+          <p className="text-[13px] text-muted">Each person signs in at their own portal (citizen, law enforcement or court) with their own account (passwords in demo-logins.local.md on the presenter&apos;s laptop). Screens update live.</p>
         </div>
         <ol className="divide-y divide-line">
           {STEPS.map(([who, what, href], i) => (
