@@ -8,6 +8,13 @@ export async function api<T = Record<string, unknown>>(url: string, body?: objec
   return r.json();
 }
 
+export async function upload<T = Record<string, unknown>>(url: string, form: FormData): Promise<T & { error?: string; unavailable?: boolean }> {
+  const r = await fetch(url, { method: "POST", body: form });
+  return r.json();
+}
+
+export const ROLE_COLOR = { agency: "var(--color-agency)", court: "var(--color-court)", people: "var(--color-people)", public: "var(--color-public)", sethu: "var(--color-sethu)" } as const;
+
 // Polls our own server (not Sethu) so every role's screen stays in sync across tabs and laptops.
 export function usePoll<T>(url: string, ms = 2500) {
   const [data, setData] = useState<T | null>(null);
@@ -51,23 +58,34 @@ export function useAction() {
 }
 
 // ---------- formatting ----------
-export const inr = (n: unknown) => "₹ " + Number(n).toLocaleString("en-IN");
 export const fmtDate = (s?: string) => (s ? new Date(s).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—");
 export const fmtTime = (s: string) => new Date(s).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
 export const CLAIM_LABELS: Record<string, string> = {
-  case_id: "Case reference",
-  issuing_unit: "Issuing unit",
-  issuing_state: "State",
-  legal_basis: "Legal basis",
-  amount_inr: "Amount held",
-  account_ref: "Account",
-  transaction_ref: "Transaction",
-  grievance_officer: "Grievance officer",
-  rule: "Expiry rule",
-  released_amount_inr: "Amount released",
-  reason: "Reason",
-  released_on: "Released on",
+  case_id: "Case",
+  filedby: "Filed by",
+  date: "Filed on",
+  documents_hash: "Document hash",
+  document_url: "Document",
+  description: "Description",
+  is_valid: "Valid at filing",
+  status: "Status",
+  is_with_higher_court: "With higher court",
+  evidence: "Evidence",
+  court: "Court",
+  plaintiff: "Plaintiff",
+  defendant: "Defendant",
+  judgment: "Judgment",
+  winner: "Winner",
+  version: "Version",
+};
+
+export const STATUS_LABEL: Record<string, string> = {
+  ongoing: "Ongoing",
+  pending: "Pending",
+  judged: "Judged",
+  referred_mediation: "In mediation",
+  to_high_court: "At High Court",
 };
 
 // ---------- components ----------
@@ -109,6 +127,15 @@ export function Button({ variant = "secondary", color, loading, className = "", 
 }
 
 const PILL: Record<string, string> = {
+  ongoing: "bg-sky-50 text-sky-800 ring-sky-200",
+  judged: "bg-emerald-50 text-emerald-800 ring-emerald-200",
+  referred_mediation: "bg-violet-50 text-violet-800 ring-violet-200",
+  to_high_court: "bg-rose-50 text-rose-800 ring-rose-200",
+  admissible: "bg-emerald-50 text-emerald-800 ring-emerald-200",
+  inadmissible: "bg-red-50 text-red-800 ring-red-200",
+  revoked: "bg-stone-100 text-stone-600 ring-stone-200",
+  valid: "bg-emerald-50 text-emerald-800 ring-emerald-200",
+  invalid: "bg-red-50 text-red-800 ring-red-200",
   active: "bg-emerald-50 text-emerald-800 ring-emerald-200",
   held: "bg-amber-50 text-amber-900 ring-amber-200",
   suspended: "bg-sky-50 text-sky-800 ring-sky-200",
@@ -182,5 +209,41 @@ export function RoleHeader({ role, title, sub, color, right }: { role: string; t
       </div>
       {right}
     </header>
+  );
+}
+
+export type Me = { key: string; label: string; kind: "agency" | "court" | "people"; did: string } | null;
+
+// The signed-in demo user, shared through a tiny event so the nav updates after login/logout.
+export function useMe() {
+  const [me, setMe] = useState<Me | undefined>(undefined);
+  useEffect(() => {
+    let alive = true;
+    const load = () => api<{ user: Me }>("/api/auth/me").then((d) => alive && setMe(d.user));
+    load();
+    window.addEventListener("praman-auth", load);
+    return () => {
+      alive = false;
+      window.removeEventListener("praman-auth", load);
+    };
+  }, []);
+  return me;
+}
+export const authChanged = () => window.dispatchEvent(new Event("praman-auth"));
+
+// Shown wherever a page needs a role the viewer doesn't have.
+export function NeedRole({ me, kinds, what }: { me: Me | undefined; kinds: string[]; what: string }) {
+  if (me === undefined) return <p className="py-10 text-center text-muted">Loading…</p>;
+  if (me && kinds.includes(me.kind)) return null;
+  return (
+    <Card className="mx-auto max-w-md">
+      <div className="space-y-3 p-6 text-center">
+        <p className="font-medium">{what}</p>
+        <p className="text-[13px] text-muted">This page is for {kinds.join(" or ")} accounts.</p>
+        <a href="/login" className="inline-block rounded-lg bg-ink px-4 py-2 text-[13px] font-medium text-white">
+          {me ? "Switch account" : "Log in"}
+        </a>
+      </div>
+    </Card>
   );
 }

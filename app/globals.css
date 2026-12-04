@@ -8,9 +8,10 @@
   --color-ink: #1c1b19;
   --color-muted: #6b6862;
   --color-line: #e4e1da;
-  --color-issuer: #3d4fd6;
-  --color-bank: #0f7a5a;
-  --color-holder: #c2620c;
+  --color-agency: #2f4fb3;
+  --color-court: #8a2b3c;
+  --color-people: #b45f06;
+  --color-public: #0f7a5a;
   --color-sethu: #4a4f5c;
 }
 
