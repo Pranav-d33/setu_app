@@ -1,9 +1,9 @@
-// One-time Sethu setup for Praman: 9 DIDs, 2 schemas, 6 issuer requests.
+// One-time Sethu setup for Praman: 9 DIDs, 3 schemas, 8 issuer requests.
 // Re-run to fill in anything missing and print approval status.
 //   npm run setup            # create what's missing, print status
 //   npm run setup -- status  # status only
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { caseSchema, evidenceSchema } from "../lib/schemas.mjs";
+import { caseSchema, evidenceSchema, rulingSchema } from "../lib/schemas.mjs";
 
 const API = process.env.SETHU_API ?? "https://api.13-126-76-180.sslip.io";
 const KEY = process.env.SETHU_API_KEY;
@@ -27,8 +27,9 @@ const PEOPLE = [
   ["will", "Will Turner", "Human", "holder"],
 ];
 const SCHEMAS = [
-  { id: process.env.EVIDENCE_SCHEMA_ID || `${TEAM}-evidence-v1`, def: evidenceSchema, issuers: ["localPolice", "cbi"] },
+  { id: process.env.EVIDENCE_SCHEMA_ID || `${TEAM}-evidence-v2`, def: evidenceSchema, issuers: ["localPolice", "cbi"] },
   { id: process.env.CASE_SCHEMA_ID || `${TEAM}-case-v1`, def: caseSchema, issuers: ["localPolice", "cbi", "localCourt", "highCourt"] },
+  { id: process.env.RULING_SCHEMA_ID || `${TEAM}-ruling-v1`, def: rulingSchema, issuers: ["localCourt", "highCourt"] },
 ];
 
 async function call(method, path, body) {
@@ -76,7 +77,7 @@ for (const s of SCHEMAS) {
     r = await call("POST", "/v1/schemas", {
       schema_id: s.id,
       name: s.def.name,
-      version: "1.0",
+      version: s.def.version,
       credential_type: s.def.credential_type,
       author_did: dids.localPolice,
       json_schema: {
