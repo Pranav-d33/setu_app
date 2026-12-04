@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { api, authChanged, ROLE_COLOR, useMe, usePoll } from "./kit";
-import { PORTALS } from "./portal-login";
+import { PORTALS } from "@/lib/portals";
 
 type Item = { href: string; label: string };
 // Each portal has its own navigation; nothing from another role is offered.

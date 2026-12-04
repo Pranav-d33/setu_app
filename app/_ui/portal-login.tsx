@@ -1,14 +1,12 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, authChanged, Button, Card, Field, inputCls, Toast } from "./kit";
+import { PORTALS } from "@/lib/portals";
 
-export const PORTALS = {
-  people: { slug: "citizen", name: "Citizen portal", who: "Parties, witnesses and the public", color: "var(--color-people)", home: "/citizen", hint: "e.g. davy, sparrow, will" },
-  agency: { slug: "agency", name: "Law enforcement portal", who: "Local Police, CBI", color: "var(--color-agency)", home: "/agency", hint: "police or cbi" },
-  court: { slug: "court", name: "Court portal", who: "Local Court, High Court", color: "var(--color-court)", home: "/court", hint: "localcourt or highcourt" },
-} as const;
+export { PORTALS };
+
 
 // One login page per portal. An account only works at its own portal.
 export function PortalLogin({ kind }: { kind: keyof typeof PORTALS }) {
@@ -19,6 +17,10 @@ export function PortalLogin({ kind }: { kind: keyof typeof PORTALS }) {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [demo, setDemo] = useState<{ username: string; label: string; password: string }[]>([]);
+  useEffect(() => {
+    api<{ accounts: { username: string; label: string; password: string }[] }>(`/api/auth/demo-accounts?kind=${kind}`).then((d) => setDemo(d.accounts ?? []));
+  }, [kind]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -53,6 +55,30 @@ export function PortalLogin({ kind }: { kind: keyof typeof PORTALS }) {
           <Button variant="primary" color={p.color} className="w-full py-2.5" loading={busy}>
             Sign in to the {p.name.toLowerCase()}
           </Button>
+          {demo.length > 0 && (
+            <div className="rounded-lg border border-dashed border-line p-3">
+              <p className="text-[11.5px] font-semibold uppercase tracking-wider text-muted">Demo accounts for this portal · click to fill</p>
+              <ul className="mt-2 space-y-1">
+                {demo.map((a) => (
+                  <li key={a.username}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUsername(a.username);
+                        setPassword(a.password);
+                      }}
+                      className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left text-[13px] hover:bg-stone-50"
+                    >
+                      <span className="font-medium">{a.label}</span>
+                      <span className="font-mono text-[12px] text-muted">
+                        {a.username} / {a.password}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <p className="text-center text-[12.5px] text-muted">
             <a className="underline" href="/login">
               Other portals

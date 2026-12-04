@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { PORTALS } from "../_ui/portal-login";
+import { PORTALS } from "@/lib/portals";
 
 // Portal chooser: each kind of user signs in at their own portal.
 export default function LoginChooser() {
