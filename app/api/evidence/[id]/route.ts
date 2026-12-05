@@ -10,7 +10,7 @@ import { parseEvidenceForm } from "@/lib/form";
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
   try {
-    const s = requireRole(req);
+    const s = await requireRole(req);
     if ((req.headers.get("content-type") ?? "").startsWith("multipart/")) {
       if (s.kind !== "agency") return Response.json({ error: "Only the signing agency re-files evidence" }, { status: 403 });
       const form = await req.formData();

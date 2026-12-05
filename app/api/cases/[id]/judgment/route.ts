@@ -8,7 +8,7 @@ const MAX = 5 * 1024 * 1024;
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
   try {
-    const s = requireRole(req, "court");
+    const s = await requireRole(req, "court");
     const form = await req.formData();
     const winner = form.get("winner");
     const file = form.get("file");

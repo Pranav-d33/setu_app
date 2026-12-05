@@ -24,7 +24,21 @@ function session(req: NextRequest): { key: string; kind: Kind } | null {
 const PORTAL: Record<string, Kind> = { citizen: "people", agency: "agency", court: "court" };
 const HOME: Record<Kind, string> = { people: "/citizen", agency: "/agency", court: "/court" };
 
+// Optional whole-site gate for hosted demos (HTTP Basic). Set SITE_PASSWORD to enable.
+const SITE_PASSWORD = process.env.SITE_PASSWORD;
+function siteGate(req: NextRequest) {
+  if (!SITE_PASSWORD) return null;
+  const h = req.headers.get("authorization") ?? "";
+  const pw = h.startsWith("Basic ") ? Buffer.from(h.slice(6), "base64").toString().split(":").slice(1).join(":") : "";
+  const a = Buffer.from(pw);
+  const b = Buffer.from(SITE_PASSWORD);
+  if (a.length === b.length && timingSafeEqual(a, b)) return null;
+  return new NextResponse("Praman demo: authentication required", { status: 401, headers: { "WWW-Authenticate": 'Basic realm="Praman demo"' } });
+}
+
 export function proxy(req: NextRequest) {
+  const gate = siteGate(req);
+  if (gate) return gate;
   const { pathname } = req.nextUrl;
   const s = session(req);
   const [, first, second] = pathname.split("/");
@@ -44,6 +58,7 @@ export function proxy(req: NextRequest) {
   return NextResponse.next();
 }
 
+// Everything except static assets, so the optional site gate covers pages and APIs.
 export const config = {
-  matcher: ["/citizen/:path*", "/agency/:path*", "/court/:path*", "/cases/:id+", "/vault/:path*"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
 };

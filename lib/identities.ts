@@ -1,10 +1,11 @@
 // Praman identities. The four institutions and five seeded people come from identities.json
-// (written by `npm run setup`); agencies can register more people at runtime (data/people.json).
+// (written by `npm run setup`); agencies can register more people at runtime (stored via lib/kv).
 // Without a DID file, deterministic mock DIDs are used so the app runs in mock mode.
 import "server-only";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import path from "node:path";
+import { kvGet, kvSet } from "./kv";
+// Bundled at build time so hosted deployments always have it.
+import DIDS from "../identities.json";
 
 export type Kind = "agency" | "court" | "people";
 export type Identity = { key: string; label: string; kind: Kind; username: string; did: string; dynamic?: boolean };
@@ -35,21 +36,25 @@ export const ISSUERS: Record<keyof typeof SCHEMAS, string[]> = {
   ruling: ["localCourt", "highCourt"],
 };
 
-const readJsonSync = <T,>(file: string, fallback: T): T => {
-  try {
-    return JSON.parse(readFileSync(file, "utf8"));
-  } catch {
-    return fallback;
-  }
-};
 const mockDid = (key: string) => "did:sethu:" + createHash("sha256").update("praman-mock-" + key).digest("hex").slice(0, 32);
 
-export const PEOPLE_FILE = path.join(process.cwd(), "data", "people.json");
+// People registered at runtime live in storage (Redis on Vercel). They are cached here and
+// refreshed by loadIdentities(), which every session check awaits first.
+let registered: Identity[] = [];
+export async function loadIdentities() {
+  const raw = await kvGet("people.json");
+  registered = raw ? JSON.parse(raw) : [];
+  return identities();
+}
+export async function saveRegistered(people: Identity[]) {
+  await kvSet("people.json", JSON.stringify(people, null, 2));
+  registered = people;
+}
+export const registeredPeople = () => registered;
 
 export function identities(): Identity[] {
-  const dids = readJsonSync<Record<string, string>>(path.join(process.cwd(), "identities.json"), {});
-  const extra = readJsonSync<Identity[]>(PEOPLE_FILE, []);
-  return [...BASE.map((p) => ({ ...p, did: dids[p.key] ?? mockDid(p.key) })), ...extra.map((p) => ({ ...p, dynamic: true }))];
+  const dids = DIDS as Record<string, string>;
+  return [...BASE.map((p) => ({ ...p, did: dids[p.key] ?? mockDid(p.key) })), ...registered.map((p) => ({ ...p, dynamic: true }))];
 }
 
 export const byKey = (key?: string) => identities().find((i) => i.key === key);

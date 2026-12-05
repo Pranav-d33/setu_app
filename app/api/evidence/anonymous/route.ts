@@ -13,7 +13,7 @@ export async function POST(req: Request) {
     let submitterKey: string | undefined;
     const username = String(form.get("username") ?? "").trim();
     if (username) {
-      const id = login("people", username, String(form.get("password") ?? ""));
+      const id = await login("people", username, String(form.get("password") ?? ""));
       if (!id) return Response.json({ error: "That Praman ID or password is wrong. Leave both blank to stay fully anonymous." }, { status: 401 });
       submitterKey = id.key;
     }

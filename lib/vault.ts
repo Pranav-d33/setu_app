@@ -6,14 +6,12 @@
 // Content is kept in data/vault; set IPFS_API to also pin it to IPFS.
 import "server-only";
 import { createHash } from "node:crypto";
-import { promises as fs } from "node:fs";
-import path from "node:path";
+import { kvGet, kvIncr, kvSet } from "./kv";
 import { storeFile } from "./files";
 import { EVIDENCE_TYPES } from "./schemas.mjs";
 import { TYPE_FIELDS } from "./evidence-types";
 export { TYPE_FIELDS };
 
-const DIR = path.join(process.cwd(), "data", "vault");
 const sha = (b: Buffer | string) => "0x" + createHash("sha256").update(b).digest("hex");
 // Canonical JSON (sorted keys) so a metadata hash is reproducible by anyone.
 export const canonical = (v: unknown): string =>
@@ -38,8 +36,7 @@ export type VaultRecord = {
 };
 
 async function nextId() {
-  await fs.mkdir(DIR, { recursive: true });
-  const n = (await fs.readdir(DIR)).filter((f) => f.endsWith(".json")).length + 1;
+  const n = await kvIncr("vault/seq");
   return `ESK-${new Date().getFullYear()}-${String(n).padStart(6, "0")}`;
 }
 
@@ -86,16 +83,12 @@ export async function deposit(input: {
 
 export async function getRecord(id: string): Promise<VaultRecord | null> {
   if (!/^ESK-\d{4}-\d{6}$/.test(id)) return null;
-  try {
-    return JSON.parse(await fs.readFile(path.join(DIR, `${id}.json`), "utf8"));
-  } catch {
-    return null;
-  }
+  const raw = await kvGet(`vault/${id}.json`);
+  return raw ? JSON.parse(raw) : null;
 }
 
 async function save(rec: VaultRecord) {
-  await fs.mkdir(DIR, { recursive: true });
-  await fs.writeFile(path.join(DIR, `${rec.evidence_id}.json`), JSON.stringify(rec, null, 2));
+  await kvSet(`vault/${rec.evidence_id}.json`, JSON.stringify(rec, null, 2));
 }
 
 export async function custody(id: string, action: string, by: string, note: string) {

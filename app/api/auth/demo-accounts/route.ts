@@ -6,7 +6,7 @@ import { ensureUsers } from "@/lib/auth";
 // A real deployment leaves the flag off and this returns nothing.
 export async function GET(req: Request) {
   if (process.env.SHOW_DEMO_LOGINS !== "1") return Response.json({ accounts: [] });
-  ensureUsers();
+  await ensureUsers();
   const kind = new URL(req.url).searchParams.get("kind");
   let md = "";
   try {

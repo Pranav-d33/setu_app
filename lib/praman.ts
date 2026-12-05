@@ -2,16 +2,15 @@
 // the Local Court and the High Court re-issue it as it moves, and the judgment closes it.
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { promises as fs } from "node:fs";
-import path from "node:path";
+import { kvDelPrefix } from "./kv";
 import { assetHistory, checksOf, createAsset, createDid, issue, present, setStatus, transferAsset, verify } from "./sethu";
-import { byKey, byUsername, labelOf, newMockDid, SCHEMAS, type Identity } from "./identities";
+import { byKey, byUsername, labelOf, loadIdentities, newMockDid, registeredPeople, saveRegistered, SCHEMAS, type Identity } from "./identities";
 import { addUser } from "./auth";
 import { AUDIENCES, AUDIENCE_LABEL, decide, disclosedFor, type Audience, type PolicyInput } from "./policy";
 import { canonical, checkCustody, custody as vaultCustody, deposit, getRecord, metadataHashOf, TYPE_FIELDS, type EvidenceType } from "./vault";
 import { DECISIONS, EVIDENCE_TYPES } from "./schemas.mjs";
 import { cidOf, readFile, sha256Hex, storeFile } from "./files";
-import { getCases, getEvidence, getRulings, logEvent, readJson, saveCases, saveEvidence, saveRulings, writeJson, type CaseRecord, type CaseVersion, type EvidenceRecord, type Presented, type VerifyResult } from "./db";
+import { getCases, getEvidence, getRulings, logEvent, saveCases, saveEvidence, saveRulings, writeJson, type CaseRecord, type CaseVersion, type EvidenceRecord, type Presented, type VerifyResult } from "./db";
 
 export class FlowError extends Error {
   constructor(message: string, public status = 400) {
@@ -490,11 +489,10 @@ export async function registerPerson(agencyKey: string, label: string) {
   if (!username || byUsername(username)) throw new FlowError("That user name is taken; try a different name");
   const key = `p-${username}`;
   const didValue = await createDid(clean, "Human", "holder", newMockDid(key));
-  const people = await readJson<Identity[]>("people", []);
+  await loadIdentities();
   const id: Identity = { key, label: clean, kind: "people", username, did: didValue };
-  people.push(id);
-  await writeJson("people", people);
-  const password = addUser(id);
+  await saveRegistered([...registeredPeople(), id]);
+  const password = await addUser(id);
   await logEvent({ actor: agencyKey, type: "did", ok: true, summary: `${name(agencyKey)} registered ${clean} with a new DID ${didValue}` });
   return { ...id, password };
 }
@@ -580,6 +578,7 @@ export async function fileFor(cid: string) {
 
 export async function resetDemo() {
   for (const n of ["cases", "evidence", "rulings", "events", "mock-status", "mock-assets"]) await writeJson(n, n.startsWith("mock") ? {} : []);
-  await fs.rm(path.join(process.cwd(), "data", "vault"), { recursive: true, force: true });
+  await kvDelPrefix("vault/");
+  await kvDelPrefix("files/");
   await logEvent({ actor: "sethu", type: "reset", summary: "Demo reset" });
 }

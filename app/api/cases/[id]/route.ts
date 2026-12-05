@@ -6,7 +6,7 @@ type Ctx = { params: Promise<{ id: string }> };
 
 export async function GET(req: Request, ctx: Ctx) {
   try {
-    requireRole(req);
+    await requireRole(req);
     return Response.json({ case: await caseDetail((await ctx.params).id) });
   } catch (e) {
     return errorResponse(e);
@@ -19,10 +19,10 @@ export async function POST(req: Request, ctx: Ctx) {
   try {
     const b = await req.json();
     if (b.action === "verify") {
-      requireRole(req);
+      await requireRole(req);
       await verifyCase(id);
     } else if (b.action === "status") {
-      const s = requireRole(req, "court");
+      const s = await requireRole(req, "court");
       await setCaseStatus(s.id.key, id, String(b.status));
     } else return Response.json({ error: "Unknown action" }, { status: 400 });
     return Response.json({ case: await caseDetail(id) });

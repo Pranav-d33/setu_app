@@ -8,7 +8,7 @@ import { errorResponse } from "@/lib/http";
 export async function GET(req: Request) {
   try {
     const q = new URL(req.url).searchParams;
-    const s = sessionOf(req);
+    const s = await sessionOf(req);
     const kind = q.get("kind");
     const id = q.get("id") ?? "";
     if (kind === "evidence") {

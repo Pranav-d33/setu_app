@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "setup": "node --env-file=.env.local scripts/setup.mjs",
-    "failure-tests": "node scripts/failure-tests.mjs"
+    "failure-tests": "node scripts/failure-tests.mjs",
+    "push-accounts": "node --env-file=.env.vercel scripts/push-accounts.mjs"
   },
   "dependencies": {
     "next": "16.5.0",

@@ -13,7 +13,7 @@ export async function GET() {
   return Response.json({
     mode: MOCK ? "mock" : "live",
     ipfs: ipfsLive() ? "live" : "mock",
-    down: isSimulatingDown(),
+    down: await isSimulatingDown(),
     identities: ids.map((i) => ({ key: i.key, label: i.label, kind: i.kind, did: i.did })),
     registry,
     events: events.slice(-80).reverse(),

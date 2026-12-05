@@ -3,13 +3,13 @@
 // demo-logins.local.md (gitignored) for the presenter. Not production authentication.
 import "server-only";
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { byKey, identities, type Identity, type Kind } from "./identities";
+import { byKey, identities, loadIdentities, type Identity, type Kind } from "./identities";
+import { kvGet, kvSet, remote } from "./kv";
 
 const SECRET = process.env.SESSION_SECRET || "praman-dev-secret";
 const COOKIE = "praman_session";
-const USERS = path.join(process.cwd(), "data", "users.json");
 const LOGINS = path.join(process.cwd(), "demo-logins.local.md");
 
 type UserRec = { key: string; username: string; salt: string; hash: string };
@@ -17,21 +17,25 @@ type UserRec = { key: string; username: string; salt: string; hash: string };
 const hashPw = (pw: string, salt: string) => scryptSync(pw, salt, 32).toString("hex");
 export const newPassword = () => randomBytes(6).toString("base64url");
 
-function readUsers(): UserRec[] {
-  try {
-    return JSON.parse(readFileSync(USERS, "utf8"));
-  } catch {
-    return [];
-  }
+async function readUsers(): Promise<UserRec[]> {
+  const raw = await kvGet("users.json");
+  return raw ? JSON.parse(raw) : [];
 }
-function writeUsers(u: UserRec[]) {
-  mkdirSync(path.dirname(USERS), { recursive: true });
-  writeFileSync(USERS, JSON.stringify(u, null, 2));
+const writeUsers = (u: UserRec[]) => kvSet("users.json", JSON.stringify(u, null, 2));
+
+// The plaintext list for the presenter is a local file only; hosted deployments never write it.
+function appendLogins(text: string) {
+  if (remote) return;
+  writeFileSync(LOGINS, (existsSync(LOGINS) ? readFileSync(LOGINS, "utf8").trimEnd() + "\n" : "") + text);
 }
 
 // Creates an account (with a fresh password) for every identity that lacks one.
-export function ensureUsers() {
-  const users = readUsers();
+// On a hosted deployment, accounts are pushed from the local store (npm run push-accounts),
+// so nothing is generated there with a password nobody has seen.
+export async function ensureUsers() {
+  if (remote) return [];
+  await loadIdentities();
+  const users = await readUsers();
   const created: { username: string; label: string; kind: Kind; password: string }[] = [];
   for (const id of identities()) {
     if (users.some((u) => u.key === id.key)) continue;
@@ -41,27 +45,27 @@ export function ensureUsers() {
     created.push({ username: id.username, label: id.label, kind: id.kind, password });
   }
   if (created.length) {
-    writeUsers(users);
+    await writeUsers(users);
     const head = existsSync(LOGINS) ? "" : "# Praman demo logins\n\nGenerated on first run. Keep this file local (gitignored). Delete `data/users.json` and this file to regenerate.\n\n| Role | User name | Name | Password |\n|---|---|---|---|\n";
-    const rows = created.map((c) => `| ${c.kind} | ${c.username} | ${c.label} | \`${c.password}\` |`).join("\n");
-    writeFileSync(LOGINS, (existsSync(LOGINS) ? readFileSync(LOGINS, "utf8").trimEnd() + "\n" : head) + rows + "\n");
+    appendLogins(head + created.map((c) => `| ${c.kind} | ${c.username} | ${c.label} | \`${c.password}\` |`).join("\n") + "\n");
   }
   return created;
 }
 
-export function addUser(id: Identity) {
-  const users = readUsers();
+export async function addUser(id: Identity) {
+  const users = await readUsers();
   const password = newPassword();
   const salt = randomBytes(16).toString("hex");
   users.push({ key: id.key, username: id.username, salt, hash: hashPw(password, salt) });
-  writeUsers(users);
-  writeFileSync(LOGINS, (existsSync(LOGINS) ? readFileSync(LOGINS, "utf8").trimEnd() + "\n" : "") + `| ${id.kind} | ${id.username} | ${id.label} | \`${password}\` |\n`);
+  await writeUsers(users);
+  appendLogins(`| ${id.kind} | ${id.username} | ${id.label} | \`${password}\` |\n`);
   return password;
 }
 
-export function login(kind: string, username: string, password: string): Identity | null {
-  ensureUsers();
-  const u = readUsers().find((x) => x.username === username.trim().toLowerCase());
+export async function login(kind: string, username: string, password: string): Promise<Identity | null> {
+  await ensureUsers();
+  await loadIdentities();
+  const u = (await readUsers()).find((x) => x.username === username.trim().toLowerCase());
   if (!u) return null;
   const want = Buffer.from(u.hash, "hex");
   const got = Buffer.from(hashPw(password, u.salt), "hex");
@@ -80,7 +84,8 @@ export const clearCookie = () => `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Ma
 
 export type Session = { key: string; kind: Kind; id: Identity };
 
-export function sessionOf(req: Request): Session | null {
+export async function sessionOf(req: Request): Promise<Session | null> {
+  await loadIdentities();
   const raw = req.headers.get("cookie")?.split(/;\s*/).find((c) => c.startsWith(COOKIE + "="))?.slice(COOKIE.length + 1);
   if (!raw) return null;
   const [v, sig] = raw.split(".");
@@ -97,8 +102,8 @@ export function sessionOf(req: Request): Session | null {
 export class AuthError extends Error {
   status = 401;
 }
-export function requireRole(req: Request, ...kinds: Kind[]) {
-  const s = sessionOf(req);
+export async function requireRole(req: Request, ...kinds: Kind[]) {
+  const s = await sessionOf(req);
   if (!s) throw new AuthError("Please log in");
   if (kinds.length && !kinds.includes(s.kind)) {
     const e = new AuthError(`Only ${kinds.join(" or ")} accounts can do this`);

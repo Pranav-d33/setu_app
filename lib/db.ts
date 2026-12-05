@@ -1,21 +1,19 @@
 // JSON-file collections shared by every screen. Demo scale; synthetic data only.
 import "server-only";
-import { promises as fs } from "node:fs";
-import path from "node:path";
-
-const DIR = path.join(process.cwd(), "data");
+import { kvGet, kvSet } from "./kv";
 
 export async function readJson<T>(name: string, fallback: T): Promise<T> {
+  const raw = await kvGet(`${name}.json`);
+  if (!raw) return fallback;
   try {
-    return JSON.parse(await fs.readFile(path.join(DIR, `${name}.json`), "utf8"));
+    return JSON.parse(raw);
   } catch {
     return fallback;
   }
 }
 
 export async function writeJson(name: string, value: unknown) {
-  await fs.mkdir(DIR, { recursive: true });
-  await fs.writeFile(path.join(DIR, `${name}.json`), JSON.stringify(value, null, 2));
+  await kvSet(`${name}.json`, JSON.stringify(value, null, 2));
 }
 
 export type Check = { name: string; passed: boolean; detail?: string };

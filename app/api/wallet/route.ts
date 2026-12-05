@@ -4,7 +4,7 @@ import { errorResponse } from "@/lib/http";
 
 export async function GET(req: Request) {
   try {
-    const s = requireRole(req, "people");
+    const s = await requireRole(req, "people");
     return Response.json(await wallet(s.id.key));
   } catch (e) {
     return errorResponse(e);

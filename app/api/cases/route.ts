@@ -5,7 +5,7 @@ import { errorResponse } from "@/lib/http";
 
 // Anyone may list cases; party names only for signed-in users.
 export async function GET(req: Request) {
-  const signedIn = !!sessionOf(req);
+  const signedIn = !!(await sessionOf(req));
   const cases = await listCases();
   return Response.json({ cases: cases.map((c) => (signedIn ? c : { ...c, plaintiff: undefined, defendant: undefined, plaintiff_label: undefined, defendant_label: undefined })) });
 }
@@ -13,7 +13,7 @@ export async function GET(req: Request) {
 // Only a law enforcement agency opens a case.
 export async function POST(req: Request) {
   try {
-    const s = requireRole(req, "agency");
+    const s = await requireRole(req, "agency");
     const b = await req.json();
     const case_id = String(b.case_id ?? "").trim();
     if (!/^[A-Za-z0-9-]{3,40}$/.test(case_id)) return Response.json({ error: "Case ID: 3–40 letters, digits or dashes" }, { status: 400 });

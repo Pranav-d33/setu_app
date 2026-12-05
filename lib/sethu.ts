@@ -4,6 +4,7 @@ import "server-only";
 import { createHmac, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { kvGet, kvSet } from "./kv";
 
 const API = process.env.SETHU_API ?? "https://api.13-126-76-180.sslip.io";
 const KEY = process.env.SETHU_API_KEY ?? "";
@@ -36,11 +37,11 @@ const MIN_GAP_MS = 1100;
 let blockedUntil = 0;
 
 // Demo switch: makes every call fail as if Sethu were down, to show the "change nothing" rule.
-let simulateDown = false;
-export const setSimulateDown = (on: boolean) => (simulateDown = on);
-export const isSimulatingDown = () => simulateDown;
-function guardDown() {
-  if (simulateDown) throw new SethuUnavailable("Sethu unreachable (simulated)", 10);
+// Kept in storage so every server instance sees it.
+export const setSimulateDown = (on: boolean) => kvSet("sethu-down", on ? "1" : "0");
+export const isSimulatingDown = async () => (await kvGet("sethu-down")) === "1";
+async function guardDown() {
+  if (await isSimulatingDown()) throw new SethuUnavailable("Sethu unreachable (simulated)", 10);
 }
 
 async function call<T>(method: string, path: string, body?: unknown, auth = true): Promise<T> {
@@ -177,19 +178,19 @@ export type PresentInput = {
 };
 
 export async function issue(input: IssueInput): Promise<IssueResult> {
-  guardDown();
+  await guardDown();
   if (MOCK) return mockIssue(input);
   return call<IssueResult>("POST", "/v1/credentials", input);
 }
 
 export async function verify(credential: string, nonce?: string, audience?: string): Promise<VerifyReport> {
-  guardDown();
+  await guardDown();
   if (MOCK) return mockVerify(credential, nonce, audience);
   return call<VerifyReport>("POST", "/v1/verify", { credential, nonce, audience }, false);
 }
 
 export async function setStatus(credentialId: string, action: "revoke" | "suspend" | "reinstate") {
-  guardDown();
+  await guardDown();
   if (MOCK) {
     mockStatus.set(credentialId, action === "revoke" ? "revoked" : action === "suspend" ? "suspended" : "active");
     return { ok: true };
@@ -199,21 +200,21 @@ export async function setStatus(credentialId: string, action: "revoke" | "suspen
 
 // `credential` is only needed by the mock, which has no server-side copy.
 export async function present(input: PresentInput, credential: string) {
-  guardDown();
+  await guardDown();
   if (MOCK) return mockPresent(credential, input);
   return call<{ presentation: string; format: string }>("POST", "/v1/presentations", input);
 }
 
 // Registers a new person's DID (Sethu holds the key). Counts against the team's DID quota.
 export async function createDid(label: string, subject_type: "Human" | "Organization", role: "holder" | "issuer", mockDid: string): Promise<string> {
-  guardDown();
+  await guardDown();
   if (MOCK) return mockDid;
   return (await call<{ did: string }>("POST", "/v1/dids", { subject_type, role, label })).did;
 }
 
 // Raw passthrough of Sethu's public documents, so the browser can check them itself.
 export async function sethuRaw(pathname: string, auth: boolean): Promise<{ status: number; body: string; type: string; url: string }> {
-  guardDown();
+  await guardDown();
   const url = API + pathname;
   const res = await fetch(url, { headers: auth ? { Authorization: `Bearer ${KEY}` } : {}, signal: AbortSignal.timeout(15000), cache: "no-store" });
   return { status: res.status, body: await res.text(), type: res.headers.get("content-type") ?? "text/plain", url };
@@ -248,7 +249,7 @@ function saveMockAssets(a: Record<string, MockAsset>) {
 const fakeHash = () => "0x" + randomUUID().replace(/-/g, "") + randomUUID().replace(/-/g, "");
 
 export async function createAsset(input: { asset_id: string; creator_did: string; owner_did: string; metadata_hash: string; media_hash: string; metadata_uri?: string }): Promise<Asset> {
-  guardDown();
+  await guardDown();
   if (MOCK) {
     const all = mockAssets();
     const h = fakeHash();
@@ -269,7 +270,7 @@ export async function createAsset(input: { asset_id: string; creator_did: string
 }
 
 export async function transferAsset(assetId: string, newOwner: string, expectedOwner: string): Promise<Asset> {
-  guardDown();
+  await guardDown();
   if (MOCK) {
     const all = mockAssets();
     const a = all[assetId];
@@ -286,7 +287,7 @@ export async function transferAsset(assetId: string, newOwner: string, expectedO
 }
 
 export async function assetHistory(assetId: string): Promise<{ owner: string; at?: number; hash: string; status: string }[]> {
-  guardDown();
+  await guardDown();
   if (MOCK) return (mockAssets()[assetId]?.history ?? []).map((h) => ({ ...h, status: "committed (mock)" }));
   const res = await call<{ events: AssetEvent[] }>("GET", `/v1/assets/${encodeURIComponent(assetId)}/history`);
   // The node's ProofEvent shape is passed through; pick the owner field defensively.
