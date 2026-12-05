@@ -3,6 +3,16 @@
 Every step says **who signs in**, **what to do**, and **what to check**. Logins are on each
 portal's sign-in page (click an account to fill it) and in `demo-logins.local.md`.
 
+## Hosted demo (https://praman-gold.vercel.app)
+
+- The browser first asks for the **site password** (any user name); it's at the bottom of
+  `demo-logins.local.md`.
+- Each portal's sign-in page lists its demo accounts: click one to fill it.
+- Already signed in? A login page jumps to your portal. Sign out (top right) or use a
+  separate browser profile / private window per teammate.
+- Before presenting: sign in as a court or agency account → **Network** → **Reset demo**.
+- Files on the hosted store must be under ~700 KB.
+
 ## 0. Before you start
 
 - **Mode.** Evidence and court orders run live only once the four issuer approvals are granted
