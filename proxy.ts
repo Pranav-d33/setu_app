@@ -24,16 +24,20 @@ function session(req: NextRequest): { key: string; kind: Kind } | null {
 const PORTAL: Record<string, Kind> = { citizen: "people", agency: "agency", court: "court" };
 const HOME: Record<Kind, string> = { people: "/citizen", agency: "/agency", court: "/court" };
 
-// Optional whole-site gate for hosted demos (HTTP Basic). Set SITE_PASSWORD to enable.
+// Optional whole-site gate for hosted demos. Set SITE_PASSWORD to enable. A cookie (an HMAC of
+// the password) is set by /api/gate, so every page, API and background request carries it.
 const SITE_PASSWORD = process.env.SITE_PASSWORD;
+export const GATE_COOKIE = "praman_gate";
+const gateToken = () => createHmac("sha256", SECRET).update("gate:" + SITE_PASSWORD).digest("base64url");
 function siteGate(req: NextRequest) {
   if (!SITE_PASSWORD) return null;
-  const h = req.headers.get("authorization") ?? "";
-  const pw = h.startsWith("Basic ") ? Buffer.from(h.slice(6), "base64").toString().split(":").slice(1).join(":") : "";
-  const a = Buffer.from(pw);
-  const b = Buffer.from(SITE_PASSWORD);
-  if (a.length === b.length && timingSafeEqual(a, b)) return null;
-  return new NextResponse("Praman demo: authentication required", { status: 401, headers: { "WWW-Authenticate": 'Basic realm="Praman demo"' } });
+  const { pathname } = req.nextUrl;
+  if (pathname === "/gate" || pathname === "/api/gate") return null;
+  const got = Buffer.from(req.cookies.get(GATE_COOKIE)?.value ?? "");
+  const want = Buffer.from(gateToken());
+  if (got.length === want.length && timingSafeEqual(got, want)) return null;
+  if (pathname.startsWith("/api/")) return NextResponse.json({ error: "Enter the site password first" }, { status: 401 });
+  return NextResponse.redirect(new URL(`/gate?next=${encodeURIComponent(pathname + req.nextUrl.search)}`, req.url));
 }
 
 export function proxy(req: NextRequest) {
