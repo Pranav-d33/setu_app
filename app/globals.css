@@ -1,18 +1,39 @@
 @import "tailwindcss";
 
-/* Light-only on purpose: the demo runs on projectors. */
+/* Light-only on purpose: the demo runs on projectors.
+   Palette: midnight navy (authority) + antique brass (seal of proof) on warm ivory. */
 @theme inline {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-  --color-canvas: #f6f5f2;
-  --color-ink: #1c1b19;
-  --color-muted: #6b6862;
-  --color-line: #e4e1da;
-  --color-agency: #2f4fb3;
-  --color-court: #8a2b3c;
-  --color-people: #b45f06;
-  --color-public: #0f7a5a;
-  --color-sethu: #4a4f5c;
+  --font-sans: var(--font-sans-body), system-ui, sans-serif;
+  --font-mono: var(--font-mono-code), ui-monospace, monospace;
+  --font-deva: var(--font-deva-src), serif;
+  --font-display: var(--font-display-serif), Georgia, serif;
+
+  --color-canvas: #f7f5f0;
+  --color-surface: #ffffff;
+  --color-ink: #0e1a2b;
+  --color-muted: #5f6878;
+  --color-line: #e5e1d8;
+  --color-navy: #0b1626;
+  --color-navy-2: #13233a;
+  --color-brass: #b08d57;
+  --color-brass-soft: #f3ead9;
+
+  --color-agency: #1f4aa8;
+  --color-court: #7d1d2f;
+  --color-people: #a85a14;
+  --color-public: #0b7262;
+  --color-sethu: #3d4b63;
+
+  /* Retint Tailwind's stone scale to cool slate-ivory so every existing neutral matches. */
+  --color-stone-50: #f8f7f3;
+  --color-stone-100: #f0eee8;
+  --color-stone-200: #e2dfd6;
+  --color-stone-300: #cdc9bd;
+  --color-stone-400: #a29f96;
+  --color-stone-500: #757a85;
+  --color-stone-600: #565d6b;
+  --color-stone-700: #3c4454;
+  --color-stone-800: #1f2938;
 }
 
 html {
@@ -20,21 +41,54 @@ html {
 }
 
 body {
-  background: var(--color-canvas);
+  background-color: var(--color-canvas);
+  background-image: radial-gradient(1200px 500px at 85% -120px, rgba(176, 141, 87, 0.09), transparent 70%),
+    radial-gradient(900px 400px at -10% -80px, rgba(31, 74, 168, 0.06), transparent 70%);
+  background-repeat: no-repeat;
   color: var(--color-ink);
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-family: var(--font-sans-body), system-ui, sans-serif;
+}
+
+h1 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  font-optical-sizing: auto;
+}
+
+::selection {
+  background: var(--color-brass-soft);
+  color: var(--color-ink);
+}
+
+/* Faint engraved grid used behind the hero. */
+.grid-lines {
+  background-image: linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse at 70% 30%, black 20%, transparent 75%);
+}
+
+.rise {
+  animation: rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 }
 
 @keyframes flash-in {
   from {
-    background-color: #fff6d6;
+    background-color: var(--color-brass-soft);
   }
 }
 .flash-in {
   animation: flash-in 1.6s ease-out;
 }
 @media (prefers-reduced-motion: reduce) {
-  .flash-in {
+  .flash-in,
+  .rise {
     animation: none;
   }
 }

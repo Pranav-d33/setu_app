@@ -35,14 +35,14 @@ export function PortalLogin({ kind }: { kind: keyof typeof PORTALS }) {
   }
 
   return (
-    <main className="mx-auto w-full max-w-md px-4 py-12">
+    <main className="rise mx-auto w-full max-w-md px-4 py-16">
       <Card accent={p.color}>
-        <form onSubmit={submit} className="space-y-5 p-6">
+        <form onSubmit={submit} className="space-y-5 p-7">
           <div>
             <p className="text-[12px] font-semibold uppercase tracking-[0.12em]" style={{ color: p.color }}>
               {p.name}
             </p>
-            <h1 className="mt-1 text-[22px] font-semibold">Sign in</h1>
+            <h1 className="mt-2 text-[30px] leading-tight">Welcome back</h1>
             <p className="mt-1 text-[13px] text-muted">For {p.who}. Accounts from other portals are not accepted here.</p>
           </div>
           <Field label="User name" hint={p.hint}>
@@ -56,7 +56,7 @@ export function PortalLogin({ kind }: { kind: keyof typeof PORTALS }) {
             Sign in to the {p.name.toLowerCase()}
           </Button>
           {demo.length > 0 && (
-            <div className="rounded-lg border border-dashed border-line p-3">
+            <div className="rounded-xl border border-dashed border-stone-300 bg-stone-50 p-3">
               <p className="text-[11.5px] font-semibold uppercase tracking-wider text-muted">Demo accounts for this portal · click to fill</p>
               <ul className="mt-2 space-y-1">
                 {demo.map((a) => (
@@ -67,7 +67,7 @@ export function PortalLogin({ kind }: { kind: keyof typeof PORTALS }) {
                         setUsername(a.username);
                         setPassword(a.password);
                       }}
-                      className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left text-[13px] hover:bg-stone-50"
+                      className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left text-[13px] hover:bg-surface"
                     >
                       <span className="font-medium">{a.label}</span>
                       <span className="font-mono text-[12px] text-muted">

@@ -91,7 +91,8 @@ export const STATUS_LABEL: Record<string, string> = {
 // ---------- components ----------
 export function Card({ children, className = "", accent }: { children: React.ReactNode; className?: string; accent?: string }) {
   return (
-    <section className={`rounded-xl border border-line bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)] ${className}`} style={accent ? { borderTop: `3px solid ${accent}` } : undefined}>
+    <section className={`relative overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_1px_2px_rgba(14,26,43,0.04),0_8px_24px_-12px_rgba(14,26,43,0.08)] ${className}`}>
+      {accent && <span aria-hidden className="absolute inset-x-0 top-0 h-[3px]" style={{ background: `linear-gradient(90deg, ${accent}, color-mix(in srgb, ${accent} 30%, var(--color-brass)))` }} />}
       {children}
     </section>
   );
@@ -99,9 +100,9 @@ export function Card({ children, className = "", accent }: { children: React.Rea
 
 export function CardHeader({ title, sub, right }: { title: string; sub?: string; right?: React.ReactNode }) {
   return (
-    <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-3.5">
+    <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
       <div>
-        <h2 className="text-[15px] font-semibold">{title}</h2>
+        <h2 className="text-[15px] font-semibold tracking-tight">{title}</h2>
         {sub && <p className="mt-0.5 text-[13px] text-muted">{sub}</p>}
       </div>
       {right}
@@ -111,12 +112,12 @@ export function CardHeader({ title, sub, right }: { title: string; sub?: string;
 
 type BtnProps = React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "danger" | "ghost"; color?: string; loading?: boolean };
 export function Button({ variant = "secondary", color, loading, className = "", children, disabled, ...rest }: BtnProps) {
-  const base = "inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-[13px] font-medium transition active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none focus-visible:outline-2 focus-visible:outline-offset-2";
+  const base = "inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-[13px] font-medium transition duration-150 active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none focus-visible:outline-2 focus-visible:outline-offset-2";
   const styles = {
-    primary: "text-white shadow-sm hover:brightness-110",
-    secondary: "border border-line bg-white hover:bg-stone-50",
+    primary: "text-white shadow-[0_1px_0_rgba(255,255,255,0.15)_inset,0_1px_2px_rgba(14,26,43,0.2)] hover:brightness-115",
+    secondary: "border border-line bg-surface text-ink hover:border-stone-300 hover:bg-stone-50",
     danger: "border border-red-200 bg-red-50 text-red-700 hover:bg-red-100",
-    ghost: "text-muted hover:bg-stone-100",
+    ghost: "text-muted hover:bg-stone-100 hover:text-ink",
   }[variant];
   return (
     <button className={`${base} ${styles} ${className}`} style={variant === "primary" ? { background: color ?? "var(--color-ink)" } : undefined} disabled={disabled || loading} {...rest}>
@@ -153,7 +154,9 @@ const PILL: Record<string, string> = {
   declined: "bg-stone-100 text-stone-700 ring-stone-200",
 };
 export function Pill({ status, label }: { status: string; label?: string }) {
-  return <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide ring-1 ${PILL[status] ?? PILL.released}`}>{label ?? status}</span>;
+  return <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] ring-1 ring-inset ${PILL[status] ?? PILL.released}`}><span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current opacity-70" />
+      {label ?? status}
+    </span>;
 }
 
 // Sethu's checks, in order, as chips: the visible "why" behind every decision.
@@ -185,13 +188,13 @@ export function Toast({ toast, onClose }: { toast: { tone: "error" | "ok"; text:
 export function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
     <label className="flex flex-col gap-1 text-[13px]">
-      <span className="font-medium">{label}</span>
+      <span className="text-[12.5px] font-semibold tracking-wide text-ink">{label}</span>
       {children}
       {hint && <span className="text-[12px] text-muted">{hint}</span>}
     </label>
   );
 }
-export const inputCls = "rounded-lg border border-line bg-white px-3 py-2 text-[14px] outline-none focus:border-stone-400 focus:ring-2 focus:ring-stone-200";
+export const inputCls = "rounded-lg border border-line bg-surface px-3 py-2.5 text-[14px] outline-none transition placeholder:text-stone-400 hover:border-stone-300 focus:border-brass focus:ring-4 focus:ring-brass/15";
 
 export function Empty({ children }: { children: React.ReactNode }) {
   return <p className="px-5 py-8 text-center text-[13px] text-muted">{children}</p>;
@@ -199,13 +202,14 @@ export function Empty({ children }: { children: React.ReactNode }) {
 
 export function RoleHeader({ role, title, sub, color, right }: { role: string; title: string; sub: string; color: string; right?: React.ReactNode }) {
   return (
-    <header className="flex flex-wrap items-end justify-between gap-4">
+    <header className="rise flex flex-wrap items-end justify-between gap-4 border-b border-line pb-6">
       <div>
-        <p className="text-[12px] font-semibold uppercase tracking-[0.12em]" style={{ color }}>
+        <p className="flex items-center gap-2 text-[11.5px] font-semibold uppercase tracking-[0.16em]" style={{ color }}>
+          <span aria-hidden className="h-px w-6" style={{ background: color }} />
           {role}
         </p>
-        <h1 className="mt-1 text-[26px] font-semibold tracking-tight">{title}</h1>
-        <p className="mt-1 max-w-2xl text-[14px] text-muted">{sub}</p>
+        <h1 className="mt-2 text-[34px] leading-[1.1] text-ink">{title}</h1>
+        <p className="mt-2 max-w-2xl text-[14.5px] leading-relaxed text-muted">{sub}</p>
       </div>
       {right}
     </header>
@@ -240,7 +244,7 @@ export function NeedRole({ me, kinds, what }: { me: Me | undefined; kinds: strin
       <div className="space-y-3 p-6 text-center">
         <p className="font-medium">{what}</p>
         <p className="text-[13px] text-muted">This page is for {kinds.join(" or ")} accounts.</p>
-        <a href="/login" className="inline-block rounded-lg bg-ink px-4 py-2 text-[13px] font-medium text-white">
+        <a href="/login" className="inline-block rounded-lg bg-navy px-4 py-2 text-[13px] font-medium text-white">
           {me ? "Switch account" : "Log in"}
         </a>
       </div>
