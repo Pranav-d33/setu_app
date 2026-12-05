@@ -290,13 +290,12 @@ export async function assetHistory(assetId: string): Promise<{ owner: string; at
   await guardDown();
   if (MOCK) return (mockAssets()[assetId]?.history ?? []).map((h) => ({ ...h, status: "committed (mock)" }));
   const res = await call<{ events: AssetEvent[] }>("GET", `/v1/assets/${encodeURIComponent(assetId)}/history`);
-  // The node's ProofEvent shape is passed through; pick the owner field defensively.
+  // Each stored event is { body: { event_type, created_at, payload: { <EventType>: {...} } }, signatures }.
   return res.events.map((e) => {
-    const ev = e.event as Record<string, unknown>;
-    const payload = (ev.payload ?? ev) as Record<string, unknown>;
-    const owner = String(payload.new_owner_id ?? payload.new_owner_did ?? payload.owner_id ?? payload.owner_did ?? payload.current_owner_id ?? "?");
-    const ts = Number(ev.timestamp ?? payload.timestamp ?? 0) || undefined;
-    return { owner, at: ts, hash: e.event_hash, status: e.status };
+    const body = (e.event.body ?? e.event) as { event_type?: string; created_at?: number; payload?: Record<string, Record<string, unknown>> };
+    const inner = body.payload ? Object.values(body.payload)[0] ?? {} : {};
+    const owner = String(inner.initial_owner_id ?? inner.new_owner_id ?? inner.to_owner_id ?? inner.new_owner_did ?? inner.owner_id ?? "?");
+    return { owner, at: body.created_at, hash: e.event_hash, status: `${body.event_type ?? "event"} · ${e.status}` };
   });
 }
 

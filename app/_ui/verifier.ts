@@ -197,8 +197,16 @@ export async function audit(input: AuditInput, onStep: (s: Step) => void): Promi
   if (input.custodyAsset) {
     try {
       const r = await sethu(`/v1/assets/${input.custodyAsset}/history`);
-      const ev = JSON.parse(r.body).events as { event_hash: string; status: string; event: Record<string, unknown> }[];
-      push({ id: "custody", title: "Chain of custody on Sethu", status: ev.length ? "pass" : "warn", detail: `${ev.length} signed custody event(s) for asset ${input.custodyAsset}`, source: r.url, raw: ev.map((e, i) => `${i + 1}. ${e.event_hash} · ${e.status}`).join("\n") });
+      type Ev = { event_hash: string; status: string; event: { body?: { event_type?: string; created_at?: number; payload?: Record<string, Record<string, unknown>> }; signatures?: { signer_id: string; signature: string }[] } };
+      const ev = JSON.parse(r.body).events as Ev[];
+      const lines = ev.map((e, i) => {
+        const b = e.event.body ?? {};
+        const p = b.payload ? Object.values(b.payload)[0] ?? {} : {};
+        const owner = p.initial_owner_id ?? p.new_owner_id ?? p.to_owner_id ?? "?";
+        const sig = e.event.signatures?.[0];
+        return `${i + 1}. ${b.event_type ?? "event"} → owner ${owner}\n   at ${b.created_at ? new Date(b.created_at).toISOString() : "?"} · ${e.status}\n   event_hash ${e.event_hash}\n   signed by ${sig?.signer_id ?? "?"}\n   signature ${sig?.signature ?? "?"}`;
+      });
+      push({ id: "custody", title: "Chain of custody on Sethu", status: ev.length ? "pass" : "warn", detail: `${ev.length} signed custody event(s) for asset ${input.custodyAsset}, newest owner ${lines.length ? lines[lines.length - 1].split("owner ")[1].split("\n")[0] : "?"}`, source: r.url, raw: lines.join("\n\n") });
     } catch (e) {
       push({ id: "custody", title: "Chain of custody", status: "warn", detail: (e as Error).message });
     }
