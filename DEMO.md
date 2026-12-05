@@ -5,8 +5,8 @@ portal's sign-in page (click an account to fill it) and in `demo-logins.local.md
 
 ## Hosted demo (https://praman-gold.vercel.app)
 
-- The browser first asks for the **site password** (any user name); it's at the bottom of
-  `demo-logins.local.md`.
+- A **Hosted demo** page asks for the **site password** first (remembered for 7 days); it's at
+  the bottom of `demo-logins.local.md`.
 - Each portal's sign-in page lists its demo accounts: click one to fill it.
 - Already signed in? A login page jumps to your portal. Sign out (top right) or use a
   separate browser profile / private window per teammate.
